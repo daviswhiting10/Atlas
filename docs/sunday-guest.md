@@ -2,7 +2,7 @@
 
 How to try Atlas as a coach, as a coach's client, or as an athlete on your own, and how to connect an AI to it.
 
-Atlas lives at https://atlas-red-eight.vercel.app. Everything below was run end to end on a copy of production (Nov 27, 2026), on an iPhone-sized screen. One exception is marked "documented, not tested".
+Atlas lives at https://atlas-red-eight.vercel.app. Everything below was run end to end on a copy of production (Nov 27 and 28, 2026), on an iPhone-sized screen. One exception is marked "documented, not tested".
 
 ---
 
@@ -33,7 +33,7 @@ The new client has no plan yet. Give them one from their page: drag in a plan fi
 1. Go to **/start**, or tap **Get started** on the home page.
 2. Answer four questions, tapping **Continue** after each: what you're training for, how much lifting you've done, what your week looks like, and what you can train with.
 3. **Last thing — create your account**: first name, email, password. Tap **Create account & build my plan**.
-4. You land on **Today** with a plan already built.
+4. You land on **Today** with a plan already built. It starts today, in your own time zone, which Atlas takes from your phone or browser.
 
 ## 4. Connect your AI
 
@@ -94,22 +94,21 @@ Keep the token private. Anyone with it can read and log your training until you 
 
 ## 5. Eight things to say, and what happens
 
-Each was said to Claude Code connected to Atlas, once as a self-serve athlete and (1, 2, 5, 6, 7) once as a coach for their own training. "In Atlas" means it was checked in the database and on the app screen, not just in Claude's reply.
+Each was said word for word to Claude Code connected to Atlas, once as a self-serve athlete and (1, 2, 5, 6, 7) once as a coach for their own training. "In Atlas" means it was checked in the database and on the app screen, not just in Claude's reply.
 
 | # | Say | What happens |
 |---|---|---|
-| 1 | "Make me a 4-day upper/lower plan for 4 weeks and put it in Atlas." | **Works.** Claude reads your profile and writes the plan. It's live at once, starting today, and your old plan is marked completed (its history is kept). Plan shows 4 days a week for 4 weeks. Atlas may add a plank where a day has no core work. |
-| 2 | "What's my workout today?" | **Works.** Claude names today's workout and lists its exercises, matching Today in the app. |
-| 3 | "Log bench press 185 for 8 and 190 for 6 for today's workout." | **Works, with a catch.** The two sets are saved to today's workout and Claude reports milestones (first plate on bench, 185 lb bench). Claude leaves the workout **open**, though, so nothing shows in History or Progress yet. Add "and mark the workout finished", or tap **Finish** in the app, and then it shows. |
+| 1 | "Make me a 4-day upper/lower plan for 4 weeks and put it in Atlas." | **Works.** The plan is live at once, starting today, and your old plan is marked completed (logged sessions are kept). If you already have a plan you've been training on, Claude may first ask "Replace it?". Answer **"Replace it."** and it writes the plan. |
+| 2 | "What's my workout today?" | **Works.** Claude names today's workout and lists it, matching Today in the app. If nothing is scheduled today, it says so and gives your next workout. |
+| 3 | "Log bench press 185 for 8 and 190 for 6 for today's workout." | **Works.** Both sets go on today's workout and Claude finishes it, so it shows in History and Progress right away. Claude tells you about PRs and milestones (first plate on bench, 185 lb bench). If you're still training, say so and it adds to the same workout. |
 | 4 | "Log a 3 mile run I did today, 27 minutes." | **Works.** Saved as a run (3 mi, 27 min, 9:00/mi) on today. It shows in History and on the heatmap. |
-| 5 | "How is my bench trending?" | **Works.** With one session it says there's no trend yet and gives your estimated max. With older sessions it describes the trend, and says so plainly if your old sets have no weights. |
-| 6 | "Swap Romanian deadlifts for good mornings in my plan." | **Half works.** Only **week 1** changes, and Claude says it's done. Say "**in every week of my plan**" and weeks 2–4 change too. |
-| 7 | "Add a core workout to my plan on Fridays." | **Doesn't work.** Claude adds a core workout each week but can't choose the day. Atlas puts it on Sundays, and Claude names it "Friday Core". |
-| 8 | "Move yesterday's session to today." | **Doesn't work** through the AI. No tool can change a logged session's date; Claude says so and changes nothing. In the app: **Progress → History**, tap the session, **Change date**. |
+| 5 | "How is my bench trending?" | **Works.** With one session it says there's no trend yet and gives your estimated max. With more sessions it describes the trend. |
+| 6 | "Swap Romanian deadlifts for good mornings in my plan." | **Works.** The swap reaches every remaining week, and Claude says how many workouts changed (4 of 4 weeks, or 3 when week 1 had none). Say "just this week" if that's all you want. |
+| 7 | "Add a core workout to my plan on Fridays." | **Works.** A core workout is added on every remaining Friday of the plan, and Claude names the dates. A Friday that has already passed is skipped. |
+| 8 | "Move yesterday's session to today." | **Works.** Claude finds yesterday's session and moves it to today. Its sets and length stay as they were. (In the app it's **Change date** on the session.) |
 
-### Doesn't work yet
+### Good to know
 
-- **7. Core workout on Fridays.** The plan tools can add a workout but can't set its day. It lands on Sunday, under a name that says Friday. Asking for "core exercises in my Friday workout each week" didn't help either: Claude saw the existing "Friday Core" workouts and changed nothing.
-- **8. Move a session to another day.** There's no AI tool for it. Use **Change date** in the app.
-- **6** needs "every week". Without it only week 1 changes, and Claude's reply sounds like the whole plan changed.
-- **3** leaves the workout open unless you say "finish it", so the app shows nothing until it's finished.
+All eight work as worded. Two things to know:
+- **Claude may ask before replacing a plan** (sentence 1, when you already train on one). Answer and it goes ahead.
+- **Moving a session can't go into the future**, only to today or an earlier day.
