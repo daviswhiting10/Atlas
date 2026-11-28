@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
 import { createMcpToken, listMcpTokens, revokeMcpToken } from "@/lib/actions/mcp-tokens";
 import { inputClass } from "@/components/athlete/account";
-import { claudeCodeCommand, tokenLine } from "@/lib/mcp/connect";
+import { agoLabel, claudeCodeCommand, tokenLine } from "@/lib/mcp/connect";
 import { cn } from "@/lib/utils";
 
 type Token = Awaited<ReturnType<typeof listMcpTokens>>[number];
@@ -37,6 +37,16 @@ function CopyButton({ text, label, className }: { text: string; label: string; c
   );
 }
 
+/** Under the command: waiting for the first call, then Connected the moment it comes. */
+function ConnectedStatus({ used, now }: { used: string | null; now: Date }) {
+  return (
+    <p role="status" className={cn("flex items-center gap-2 text-sm font-medium", used ? "text-signal" : "text-ink-mute")}>
+      <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", used ? "bg-signal" : "animate-pulse bg-ink-mute")} />
+      {used ? `Connected, last used ${agoLabel(used, now)}` : "Waiting for the first call…"}
+    </p>
+  );
+}
+
 /**
  * Connect your AI: personal tokens that let an assistant (Claude Code, for one) use Atlas as an MCP server.
  * A new token is shown once, on this screen only, and is dropped from state at Done.
@@ -48,10 +58,13 @@ function CopyButton({ text, label, className }: { text: string; label: string; c
 export function ConnectAI({ className, collapsible = false }: { className?: string; collapsible?: boolean }) {
   const [open, setOpen] = useState(!collapsible);
   const [tokens, setTokens] = useState<Token[] | null>(null);
-  const [name, setName] = useState("");
+  // A name is already there: one tap on Create is enough.
+  const [name, setName] = useState("Claude");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<{ name: string; token: string } | null>(null);
+  const [created, setCreated] = useState<{ id: string; name: string; token: string } | null>(null);
+  // The clock the rows' "just now" / "5 min ago" are read against; it ticks while the section is open.
+  const [now, setNow] = useState(() => new Date());
   const [confirming, setConfirming] = useState<string | null>(null);
   const [revoking, setRevoking] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);
@@ -81,6 +94,24 @@ export function ConnectAI({ className, collapsible = false }: { className?: stri
   useEffect(() => {
     if (created) shownRef.current?.focus();
   }, [created]);
+  // A token's first call shows up by itself: while a new token is on screen, or any active token has never been used, the list
+  // is read again every few seconds (only while this tab is showing, and for at most 15 minutes). The rows' ages tick on.
+  const waiting = created != null || (tokens ?? []).some((t) => !t.revokedAt && !t.lastUsedAt);
+  useEffect(() => {
+    if (!open) return;
+    const tick = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(tick);
+  }, [open]);
+  useEffect(() => {
+    if (!open || !waiting) return;
+    const until = Date.now() + 15 * 60_000;
+    const poll = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() > until) return clearInterval(poll);
+      void listMcpTokens().then((t) => (setTokens(t), setNow(new Date())), () => {});
+    }, 4000);
+    return () => clearInterval(poll);
+  }, [open, waiting]);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
@@ -92,7 +123,7 @@ export function ConnectAI({ className, collapsible = false }: { className?: stri
       setError(res.error);
       return;
     }
-    setCreated({ name: res.name, token: res.token });
+    setCreated({ id: res.id, name: res.name, token: res.token });
     setName("");
     void load();
   }
@@ -139,12 +170,13 @@ export function ConnectAI({ className, collapsible = false }: { className?: stri
         <div ref={shownRef} tabIndex={-1} className="mt-4 space-y-3 outline-none" aria-label={`Token for ${created.name}`}>
           <p className="text-[15px] font-semibold text-ink">{created.name}</p>
           <code className="block break-all rounded-2xl border border-line-strong bg-dusk-raised px-4 py-3 font-mono text-[14px] text-ink">{created.token}</code>
-          <CopyButton text={created.token} label="Copy token" className={cn(primary, "w-full")} />
+          <CopyButton text={created.token} label="Copy token" className={cn(secondary, "w-full")} />
           <p className="pt-2 text-sm font-medium text-ink">For Claude Code, paste this in a terminal:</p>
           <code className="block break-all rounded-2xl border border-line bg-dusk-raised px-4 py-3 font-mono text-[13px] leading-relaxed text-ink-soft">
             {claudeCodeCommand(window.location.origin, created.token)}
           </code>
-          <CopyButton text={claudeCodeCommand(window.location.origin, created.token)} label="Copy command" className={cn(secondary, "w-full")} />
+          <CopyButton text={claudeCodeCommand(window.location.origin, created.token)} label="Copy command" className={cn(primary, "w-full")} />
+          <ConnectedStatus used={tokens?.find((t) => t.id === created.id)?.lastUsedAt ?? null} now={now} />
           <p className="pt-2 text-sm font-semibold text-ink">You won&apos;t see this again.</p>
           <button type="button" onClick={done} className={cn(secondary, "w-full")}>
             Done
@@ -174,7 +206,7 @@ export function ConnectAI({ className, collapsible = false }: { className?: stri
               <div className="flex min-h-11 items-center justify-between gap-3">
                 <div className={cn("min-w-0", t.revokedAt && "opacity-50")}>
                   <p className={cn("truncate text-[15px] font-semibold text-ink", t.revokedAt && "line-through decoration-ink-mute")}>{t.name}</p>
-                  <p className="text-[13px] text-ink-mute">{tokenLine(t)}</p>
+                  <p className="text-[13px] text-ink-mute">{tokenLine(t, now)}</p>
                 </div>
                 {!t.revokedAt && confirming !== t.id && (
                   <button
