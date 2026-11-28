@@ -6,7 +6,8 @@
 import { prisma } from "@/lib/db/client";
 import { hashToken, isInviteToken } from "./invite-link";
 
-export type Invite = { email: string; firstName: string };
+/** `home`: where the sign-in lands (a coach on the dashboard, a client on Today). */
+export type Invite = { email: string; firstName: string; home: "/today" | "/dashboard" };
 
 /** The invite behind this token, or null if it is not one of ours, has expired, or was already used. */
 export async function lookupInvite(rawToken: unknown, now = new Date()): Promise<Invite | null> {
@@ -14,6 +15,7 @@ export async function lookupInvite(rawToken: unknown, now = new Date()): Promise
   const row = await prisma.verificationToken.findFirst({ where: { token: hashToken(rawToken), expires: { gt: now } }, select: { identifier: true } });
   if (!row) return null;
   const user = await prisma.user.findUnique({ where: { email: row.identifier }, select: { email: true, name: true, role: true } });
-  if (!user || user.role !== "CLIENT") return null;
-  return { email: user.email, firstName: (user.name ?? "").trim().split(/\s+/)[0] || "there" };
+  // A client's invite, or a coach's own sign-in link (made by Davis for a coach with no password yet). Never an admin.
+  if (!user || (user.role !== "CLIENT" && user.role !== "TRAINER")) return null;
+  return { email: user.email, firstName: (user.name ?? "").trim().split(/\s+/)[0] || "there", home: user.role === "TRAINER" ? "/dashboard" : "/today" };
 }

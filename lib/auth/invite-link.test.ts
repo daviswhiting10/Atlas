@@ -19,6 +19,7 @@ describe("invite link", () => {
   });
   it("the button's destination is Auth.js's own link sign-in, then Today", () => {
     expect(signInUrl("https://app.example", raw, "a+b@x.com")).toBe(`https://app.example/api/auth/callback/email?token=${raw}&email=a%2Bb%40x.com&callbackUrl=${encodeURIComponent("https://app.example/today")}`);
+    expect(signInUrl("https://app.example", raw, "c@x.com", "/dashboard")).toContain(`callbackUrl=${encodeURIComponent("https://app.example/dashboard")}`);
   });
   it("finds the app's address the way the invite code always did", () => {
     expect(appBase({ AUTH_URL: "https://a", NEXTAUTH_URL: "https://b" })).toBe("https://a");

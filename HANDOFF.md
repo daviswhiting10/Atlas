@@ -225,6 +225,7 @@ Check this order against `docs/review-and-v1-scope.md` before planning.
 - Whether the email-link form should stop revealing which addresses have accounts. Today it says links are for existing accounts.
 
 ## Backlog
+- **After Sunday: coach dashboard client cards overflow at 390px** (filed 2026-11-28). The heatmap and the week count push the card past the screen width, so the dashboard scrolls sideways on a phone. Not fixed yet.
 - Switch a set to seconds by hand for timed exercises (`IDEAS.md`).
 - **Verify a sending domain in Resend before inviting any client** (`IDEAS.md`). The test sender only delivers to the Resend account owner.
 - Smoother transitions and loading states: the user's prompt in `Untitled` asks for the 5 jankiest first, as a list, then which to tackle.
