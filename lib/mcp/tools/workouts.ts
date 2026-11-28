@@ -7,6 +7,7 @@ import { implementsToStore } from "@/lib/exercises/implements";
 import { checkSessionMilestones, checkStrengthMilestones } from "@/lib/progress/milestones";
 import { isRecordWeight } from "@/lib/progress/milestone-rules";
 import { dayToDate } from "@/lib/sessions/day";
+import { moveSessionDate } from "@/lib/sessions/move-date";
 import { BANDS, cleanSession, QUICK_LIMITS } from "@/lib/sessions/quick-log";
 import { toMetres } from "@/lib/cardio";
 import { resolveForClient, type How } from "@/lib/programs/resolve-exercise";
@@ -179,7 +180,7 @@ export const logWorkout = clientTool({
   name: "log_workout",
   title: "Log workout sets",
   description:
-    "Record sets for one of the client's assigned workouts. Sets are matched by exercise and set number, so calling again with the same set updates it. Set `complete` to mark the workout finished. The result lists newPRs and newMilestones earned by this call: tell the person about them.",
+    "Record sets for one of the client's assigned workouts. Sets are matched by exercise and set number, so calling again with the same set updates it. Set `complete: true` to finish the workout: only a finished workout counts in History and Progress. When the person reports sets they already did, finish it unless they say they are still training. The result says whether the workout is finished or still open, and lists newPRs and newMilestones earned by this call: tell the person about them.",
   permission: "write",
   roles: ALL_ROLES,
   input: z.object({
@@ -189,7 +190,7 @@ export const logWorkout = clientTool({
     complete: z
       .boolean()
       .default(false)
-      .describe("Mark the workout as finished."),
+      .describe("Finish the workout (it then counts in History and Progress). Leave false only while they are still training."),
     durationMin: z.number().int().min(1).max(600).optional().catch(undefined),
     date: z
       .string()
@@ -299,7 +300,7 @@ export const logWorkout = clientTool({
             data: { lastContactAt: new Date() },
           });
         }
-        return { workoutLogId: log.id, date: log.date, written };
+        return { workoutLogId: log.id, date: log.date, finished: args.complete || log.completedAt != null, written };
       },
       { timeout: 20_000, maxWait: 10_000 },
     );
@@ -310,7 +311,14 @@ export const logWorkout = clientTool({
       workoutLogId: result.workoutLogId,
       workout: workout.name,
       setsWritten: args.sets.length,
-      status: args.complete ? "LOGGED" : "in progress",
+      // Said plainly: an open workout isn't in History or Progress, so "done" would be wrong.
+      ...(result.finished
+        ? { status: "LOGGED", finished: true }
+        : {
+            status: "open — not in History until finished",
+            finished: false,
+            note: "The sets are saved, but the workout is still open: it won't show in History or Progress until it is finished. Tell the person that. If they are done training, call log_workout again with complete: true.",
+          }),
       loggedBy,
       date: localDay(result.date, tz),
       timezone: tz,
@@ -484,5 +492,26 @@ export const logOffPlanWorkout = clientTool({
       newPRs,
       newMilestones,
     };
+  },
+});
+
+export const moveSession = clientTool({
+  name: "move_session",
+  title: "Move a session to another day",
+  description:
+    "Move a logged session to another calendar day (\"move yesterday's session to today\"), like Change date in Atlas. Only the day moves: its sets, notes and plan workout stay. Not into the future. Days are in `timezone`. workoutLogId comes from get_workout_history. A coach may move a client's sessions, as in the coach's logger.",
+  permission: "write",
+  roles: ALL_ROLES,
+  input: z.object({
+    clientId: ClientIdArg,
+    workoutLogId: Id.describe("The session, from get_workout_history."),
+    to: IsoDate.optional().describe("The day it moves to (YYYY-MM-DD), a calendar day in `timezone`. Defaults to today."),
+    timezone: TimeZoneArg,
+  }),
+  async handler({ client }, args) {
+    const tz = await zoneFor(client, args.timezone);
+    const r = await moveSessionDate({ clientId: client.id, workoutLogId: args.workoutLogId, day: args.to ?? localDay(new Date(), tz), timeZone: tz });
+    if (!r.ok) throw r.kind === "not_found" ? notFound() : invalid(r.error);
+    return { workoutLogId: r.workoutLogId, session: r.name, from: r.from, to: r.to, timezone: tz, summary: `Moved ${r.name} from ${r.from} to ${r.to}.` };
   },
 });

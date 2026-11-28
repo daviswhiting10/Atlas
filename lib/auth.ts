@@ -76,9 +76,9 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
       async authorize(credentials, request) {
         try {
           const raw = typeof credentials?.payload === "string" ? credentials.payload.slice(0, 2000) : "{}"
-          const input = JSON.parse(raw) as { name?: string; prefs?: unknown; demo?: boolean }
+          const input = JSON.parse(raw) as { name?: string; prefs?: unknown; demo?: boolean; timeZone?: unknown }
           const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null
-          return await createGuest({ name: input.name, prefs: input.prefs, demo: input.demo === true, ip })
+          return await createGuest({ name: input.name, prefs: input.prefs, demo: input.demo === true, ip, timeZone: input.timeZone })
         } catch (err) {
           if (err instanceof DemoBusyError) throw new DemoBusy()
           console.error("[guest sign-in]", err)
