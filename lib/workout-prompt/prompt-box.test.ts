@@ -26,8 +26,10 @@ describe("the Edit handoff to QuickLog", () => {
 describe("the Today prompt box", () => {
   it("sits between Start and Log another workout, and not for the demo or a guest", () => {
     const t = r("components/athlete/TodayScreen.tsx");
-    expect(t.indexOf("Start\n")).toBeLessThan(t.indexOf("{prompt && "));
-    expect(t.indexOf("{prompt && ")).toBeLessThan(t.indexOf("Log another workout"));
+    expect(t.indexOf("/workouts/${next.id}")).toBeLessThan(t.indexOf("{prompt && "));
+    const at = t.indexOf("{prompt && ");
+    // The link text right after the box is "Log another workout" (nothing else sits between them).
+    expect(t.slice(at, at + 400)).toContain("Log another workout");
     expect(r("app/(client)/today/page.tsx")).toContain("athlete.isDemo || athlete.isGuest ? undefined : <TodayPrompt />");
   });
   it("Start logging on a workout that is missing reps is Edit; the mic exists only where the browser has it", () => {
