@@ -33,9 +33,9 @@ function Card({ r }: { r: DashRow }) {
         {/* Overdue is a filter the coach chooses, not a tag on every card. */}
         {r.standing === "on-track" ? (
           <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.05em] text-signal">On track</span>
-        ) : (
+        ) : r.standing === "no-plan" ? (
           <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.05em] text-ink-mute">No plan</span>
-        )}
+        ) : null}
       </div>
       <div className="mt-3 flex items-end justify-between gap-3">
         <p className="tnum text-[26px] font-semibold leading-none tracking-[-0.03em] text-ink">
