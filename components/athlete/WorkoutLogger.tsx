@@ -784,7 +784,7 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
         // Everything logged, or finished early with at least one set logged.
         if (!loggedNow()) return void setSummary(null);
         const res = await sendFinish({
-          send: (m) => finishWorkout({ assignedWorkoutId: data.id, durationMin: data.status === "LOGGED" ? undefined : m }),
+          send: (m) => actions.finishWorkout({ assignedWorkoutId: data.id, durationMin: data.status === "LOGGED" ? undefined : m }),
           storage: store(),
           workoutId: data.id,
           minutes: localMinutes,
