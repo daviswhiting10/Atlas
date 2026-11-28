@@ -25,9 +25,9 @@ export function inviteLink(base: string, rawToken: string): string {
   return `${base}/invite?token=${rawToken}`;
 }
 
-/** What the button's press sends the browser to: Auth.js's own email-link sign-in, then Today. */
-export function signInUrl(base: string, rawToken: string, email: string): string {
-  return `${base}/api/auth/callback/email?token=${rawToken}&email=${encodeURIComponent(email)}&callbackUrl=${encodeURIComponent(`${base}/today`)}`;
+/** What the button's press sends the browser to: Auth.js's own email-link sign-in, then Today (a coach: the dashboard). */
+export function signInUrl(base: string, rawToken: string, email: string, home: "/today" | "/dashboard" = "/today"): string {
+  return `${base}/api/auth/callback/email?token=${rawToken}&email=${encodeURIComponent(email)}&callbackUrl=${encodeURIComponent(`${base}${home}`)}`;
 }
 
 /** Auth.js's session cookie, in both its plain and `__Secure-` names (and the chunks a long one is split into). */

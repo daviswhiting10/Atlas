@@ -27,7 +27,7 @@ beforeEach(() => {
 
 describe("lookupInvite (what the page does on every open, preview fetch or refresh)", () => {
   it("shows the first name, and can be done any number of times without using the invite up", async () => {
-    for (let i = 0; i < 3; i++) expect(await lookupInvite(raw, now)).toEqual({ email: "zed@x.com", firstName: "Zed" });
+    for (let i = 0; i < 3; i++) expect(await lookupInvite(raw, now)).toEqual({ email: "zed@x.com", firstName: "Zed", home: "/today" });
     expect(tokens).toHaveLength(1);
   });
   it("an expired, replaced or already-used link is just null (the page says so in one line)", async () => {
@@ -36,10 +36,12 @@ describe("lookupInvite (what the page does on every open, preview fetch or refre
     tokens.length = 0; // Auth.js deletes a token when it signs someone in
     expect(await lookupInvite(raw, now)).toBeNull();
   });
-  it("not a token of ours, or a token for a non-client login: null", async () => {
+  it("not a token of ours, or a token for an admin: null; a coach's own link lands on the dashboard", async () => {
     expect(await lookupInvite("nonsense", now)).toBeNull();
     expect(await lookupInvite(undefined, now)).toBeNull();
     users.set("zed@x.com", { email: "zed@x.com", name: "Zed", role: "TRAINER" });
+    expect(await lookupInvite(raw, now)).toEqual({ email: "zed@x.com", firstName: "Zed", home: "/dashboard" });
+    users.set("zed@x.com", { email: "zed@x.com", name: "Zed", role: "ADMIN" });
     expect(await lookupInvite(raw, now)).toBeNull();
   });
 });
