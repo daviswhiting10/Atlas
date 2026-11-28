@@ -44,6 +44,12 @@ describe("decide: signed in", () => {
     // The library's import reads a file too (an AI call): not for the demo.
     expect(decide("/api/programs/import", { ...coach, guest: true })).toEqual({ kind: "json", status: 403, error: "Not available in the demo" });
     expect(decide("/api/programs/import", coach)).toEqual(next);
+    // Today's "What did you do?" read: athletes and coaches, not guests, not a path under it.
+    expect(decide("/api/sessions/from-prompt", athlete)).toEqual(next);
+    expect(decide("/api/sessions/from-prompt", coach)).toEqual(next);
+    expect(decide("/api/sessions/from-prompt/x", athlete)).toEqual({ kind: "json", status: 403, error: "Forbidden" });
+    expect(decide("/api/sessions/from-prompt", { ...athlete, guest: true })).toEqual({ kind: "json", status: 403, error: "Not available in the demo" });
+    expect(decide("/api/sessions/from-prompt", null)).toEqual({ kind: "json", status: 401, error: "Unauthorized" });
   });
   it("lets both roles open goals: Start a goal and a goal's chapter", () => {
     for (const u of [coach, athlete]) for (const p of ["/goals/new", "/goals/clx9abc123", "/goals"]) expect(decide(p, u)).toEqual(next);

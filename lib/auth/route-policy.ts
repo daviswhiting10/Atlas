@@ -15,6 +15,8 @@ export const ATHLETE_PATHS = ["/today", "/plan", "/workouts", "/progress", "/you
 /** The set-password step: signed in, any role. */
 /** The athlete's own plan import (reads a PDF, photos or a sheet). Its handler checks who may use it. */
 export const ATHLETE_IMPORT_PATH = "/api/athlete/plan-import";
+/** "What did you do?" on Today: the words read into a workout to confirm (an AI call, so not for guests). */
+export const PROMPT_LOG_PATH = "/api/sessions/from-prompt";
 export const SET_PASSWORD_PATH = "/set-password";
 
 /** Guest and demo logins: a made-up address on this domain, no email, no password. */
@@ -24,7 +26,7 @@ export const GUEST_EMAIL_DOMAIN = "guest.atlas.app";
  * reaches a real person (an invite email) or costs money per call (AI, uploads, outreach).
  * Everything inside their own workspace still works.
  */
-const GUEST_BLOCKED = [/^\/api\/ai(\/|$)/, /^\/api\/clients\/[^/]+\/(invite|erase|plan-from-sheet)(\/|$)/, /^\/api\/exercise-media(\/|$)/, /^\/api\/outreach(\/|$)/, /^\/api\/leads(\/|$)/, /^\/api\/mcp(\/|$)/, /^\/api\/athlete\/plan-import$/, /^\/api\/programs\/import$/];
+const GUEST_BLOCKED = [/^\/api\/ai(\/|$)/, /^\/api\/clients\/[^/]+\/(invite|erase|plan-from-sheet)(\/|$)/, /^\/api\/exercise-media(\/|$)/, /^\/api\/outreach(\/|$)/, /^\/api\/leads(\/|$)/, /^\/api\/mcp(\/|$)/, /^\/api\/athlete\/plan-import$/, /^\/api\/programs\/import$/, /^\/api\/sessions\/from-prompt$/];
 
 export type RouteUser = { role: string; needsPassword: boolean; guest?: boolean } | null;
 
@@ -71,9 +73,9 @@ export function decide(path: string, user: RouteUser): Decision {
   if (path === "/" || path === "/login" || path === "/start") return go(home);
 
   if (isAthlete) {
-    // The athlete app talks to the server through server actions, /api/mcp and one upload route (Import a plan,
-    // which takes a file a server action can't); every other API route belongs to the coach dashboard.
-    if (isApi) return path === "/api/mcp" || path === ATHLETE_IMPORT_PATH ? next : { kind: "json", status: 403, error: "Forbidden" };
+    // The athlete app talks to the server through server actions, /api/mcp, one upload route (Import a plan,
+    // which takes a file a server action can't) and the Today prompt's read; every other API route belongs to the coach dashboard.
+    if (isApi) return path === "/api/mcp" || path === ATHLETE_IMPORT_PATH || path === PROMPT_LOG_PATH ? next : { kind: "json", status: 403, error: "Forbidden" };
     if (!matches(path, ATHLETE_PATHS)) return go(home);
   }
 
