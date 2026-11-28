@@ -31,7 +31,7 @@ export function MySessionNote({ assignedWorkoutId, initial, save }: { assignedWo
           onChange={(e) => setText(e.target.value)}
           rows={3}
           maxLength={2000}
-          placeholder="How did it go? Anything your coach should know?"
+          placeholder="How did it go? Anything to remember for next time?"
           className="mt-2 w-full rounded-2xl border border-line-strong bg-paper px-4 py-3 text-[16px] leading-relaxed text-ink outline-none focus:border-ink/40"
         />
       </label>
