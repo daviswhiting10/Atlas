@@ -14,8 +14,10 @@ import { CATALOG_BY_SLUG } from "@/lib/plan/catalog";
 import {
   LIMITS,
   PlanEditError,
+  WEEKDAYS,
   addExercise,
   addWorkout,
+  addWorkoutOnWeekday,
   removeExercise,
   removeWorkout,
   setLighterWeeks,
@@ -23,11 +25,14 @@ import {
   setTargets,
   setWorkoutNote,
   swapExercise,
+  type Changed,
   type PlanScope,
 } from "@/lib/plan/edit";
+import { localDay } from "@/lib/athlete/sessions";
+import { zoneFor } from "../data";
 import { ALL_ROLES } from "../auth";
 import { invalid, notFound, type ScopedClient } from "../context";
-import { ClientIdArg, Id } from "../schemas";
+import { ClientIdArg, Id, TimeZoneArg } from "../schemas";
 import { clientTool } from "../tool";
 
 const scopeOf = (client: ScopedClient): PlanScope => ({ clientId: client.id, workspaceId: client.workspaceId });
@@ -64,23 +69,62 @@ const targets = {
   weightLb: z.number().min(0).max(LIMITS.weight).nullable().optional().catch(undefined).describe("Target weight. null clears it so Atlas works it out from the last session."),
 };
 
+/** How far an edit reaches: every remaining week (the default), or this one workout / week only. */
+const reach = {
+  scope: z.enum(["remaining", "this_week"]).default("remaining").describe("remaining (default): this workout and the same one in every later week not yet done. this_week: only this one."),
+};
+
+const DAY_NAME = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+const weekSpan = (weeks: number[]) => (weeks.length === 0 ? "no weeks" : weeks.length === 1 ? `week ${weeks[0]}` : `weeks ${weeks[0]}–${weeks[weeks.length - 1]}`);
+
+/** What a per-exercise edit changed, said plainly so the AI repeats it. */
+function changedReport(verb: string, c: Changed, scope: "remaining" | "this_week") {
+  const skipped = c.skipped ? ` ${c.skipped} later workout${c.skipped === 1 ? "" : "s"} already had that exercise and kept theirs.` : "";
+  const summary =
+    c.workouts === 0
+      ? `Nothing changed: no workout of it is left that isn't finished or started.${skipped}`
+      : `${verb[0].toUpperCase()}${verb.slice(1)} in ${c.workouts} workout${c.workouts === 1 ? "" : "s"}, ${weekSpan(c.weeks)}${scope === "remaining" ? " (every remaining week)" : " (this week only)"}.${skipped}`;
+  return { scope, workoutsChanged: c.workouts, weeksChanged: c.weeks.length, weeks: c.weeks, ...(c.skipped && { skipped: c.skipped }), summary };
+}
+
 const fromTargets = (t: { sets?: number; repMin?: number; repMax?: number; weightLb?: number | null }) => ({ sets: t.sets, repMin: t.repMin, repMax: t.repMax, ...(t.weightLb !== undefined && { weight: t.weightLb }) });
 
 export const addPlanWorkout = clientTool({
   name: "add_plan_workout",
   title: "Add a workout to the plan",
-  description: "Add a workout to one week of the client's active plan, on the first free day. Starts empty, or as a copy of another workout in the plan.",
+  description:
+    "Add a workout to the client's active plan on a weekday (monday…sunday): that day in every remaining week (default), or this week only. Without a weekday, `week` puts it on that week's first free day. Starts empty, or as a copy of another workout in the plan.",
   permission: "write",
   roles: ALL_ROLES,
   input: z.object({
     clientId: ClientIdArg,
-    week: z.number().int().min(1).max(52),
+    weekday: z.enum(WEEKDAYS).optional().describe("The day of the week it goes on, e.g. friday."),
+    week: z.number().int().min(1).max(52).optional().describe("With weekday: the first plan week (default: this week). Without: the week to add it to."),
     name: z.string().trim().min(1).max(LIMITS.name),
     copyFromWorkoutId: Id.optional().describe("An assignedWorkoutId from get_active_program to copy."),
+    ...reach,
+    timezone: TimeZoneArg,
   }),
   async handler({ client }, args) {
-    const { workoutId } = await run(() => addWorkout(scopeOf(client), args));
-    return { assignedWorkoutId: workoutId, week: args.week, name: args.name };
+    if (!args.weekday) {
+      if (args.week == null) throw invalid("Give a weekday (monday…sunday), or a week.");
+      const { workoutId } = await run(() => addWorkout(scopeOf(client), { week: args.week!, name: args.name, copyFromWorkoutId: args.copyFromWorkoutId }));
+      return { assignedWorkoutId: workoutId, week: args.week, name: args.name };
+    }
+    const today = localDay(new Date(), await zoneFor(client, args.timezone));
+    const weekday = args.weekday;
+    const { workouts, skippedFull } = await run(() => addWorkoutOnWeekday(scopeOf(client), { name: args.name, weekday, reach: args.scope, today, week: args.week, copyFromWorkoutId: args.copyFromWorkoutId }));
+    const day = `${weekday[0].toUpperCase()}${weekday.slice(1)}s`;
+    const shown = workouts.slice(0, 6).map((w) => DAY_NAME(w.day)).join(", ") + (workouts.length > 6 ? ", …" : "");
+    const full = skippedFull ? ` ${skippedFull} full week${skippedFull === 1 ? " was" : "s were"} skipped.` : "";
+    return {
+      name: args.name,
+      weekday,
+      scope: args.scope,
+      workoutsAdded: workouts.length,
+      added: workouts.map((w) => ({ assignedWorkoutId: w.workoutId, date: w.day, week: w.week })),
+      summary: `Added ${args.name} on ${day}: ${shown} (${workouts.length} workout${workouts.length === 1 ? "" : "s"}, ${weekSpan(Array.from(new Set(workouts.map((w) => w.week))))}).${full}`,
+    };
   },
 });
 
@@ -113,39 +157,39 @@ export const addPlanExercise = clientTool({
 export const removePlanExercise = clientTool({
   name: "remove_plan_exercise",
   title: "Remove an exercise from a workout",
-  description: "Remove one exercise from one workout in the client's plan. Sets already logged for it stay in the history.",
+  description: "Remove an exercise from a workout in the client's plan, and from the same workout in every remaining week (or this week only). Sets already logged for it stay in the history.",
   permission: "write",
   roles: ALL_ROLES,
-  input: z.object({ clientId: ClientIdArg, planExerciseId: Id }),
+  input: z.object({ clientId: ClientIdArg, planExerciseId: Id, ...reach }),
   async handler({ client }, args) {
-    await run(() => removeExercise(scopeOf(client), args.planExerciseId));
-    return { removed: args.planExerciseId };
+    const c = await run(() => removeExercise(scopeOf(client), args.planExerciseId, args.scope));
+    return { removed: args.planExerciseId, ...changedReport("removed it", c, args.scope) };
   },
 });
 
 export const swapPlanExercise = clientTool({
   name: "swap_plan_exercise",
   title: "Swap an exercise",
-  description: "Replace one exercise in one workout with another. The set count and rep range carry over; the target weight resets. Sets already logged stay with the exercise they were done on.",
+  description: "Replace an exercise with another in a workout and in the same workout in every remaining week (or this week only). The set count and rep range carry over; the target weight resets. Sets already logged stay with the exercise they were done on.",
   permission: "write",
   roles: ALL_ROLES,
-  input: z.object({ clientId: ClientIdArg, planExerciseId: Id, ...exerciseRef }),
+  input: z.object({ clientId: ClientIdArg, planExerciseId: Id, ...exerciseRef, ...reach }),
   async handler({ client }, args) {
-    await run(() => swapExercise(scopeOf(client), { aweId: args.planExerciseId, ...exerciseOf(args) }));
-    return { planExerciseId: args.planExerciseId, swapped: true };
+    const c = await run(() => swapExercise(scopeOf(client), { aweId: args.planExerciseId, ...exerciseOf(args) }, args.scope));
+    return { planExerciseId: args.planExerciseId, swapped: c.workouts > 0, ...changedReport("swapped it", c, args.scope) };
   },
 });
 
 export const setPlanExerciseTargets = clientTool({
   name: "set_plan_exercise_targets",
   title: "Set an exercise's targets",
-  description: "Change the sets, rep range or target weight of one exercise in one workout. Logged sets still drive the next session's suggestion.",
+  description: "Change the sets, rep range or target weight of an exercise in a workout and in the same workout in every remaining week (or this week only). Logged sets still drive the next session's suggestion.",
   permission: "write",
   roles: ALL_ROLES,
-  input: z.object({ clientId: ClientIdArg, planExerciseId: Id, ...targets }),
+  input: z.object({ clientId: ClientIdArg, planExerciseId: Id, ...targets, ...reach }),
   async handler({ client }, args) {
-    await run(() => setTargets(scopeOf(client), { aweId: args.planExerciseId, ...fromTargets(args) }));
-    return { planExerciseId: args.planExerciseId, updated: true };
+    const c = await run(() => setTargets(scopeOf(client), { aweId: args.planExerciseId, ...fromTargets(args) }, args.scope));
+    return { planExerciseId: args.planExerciseId, updated: c.workouts > 0, ...changedReport("changed it", c, args.scope) };
   },
 });
 
@@ -205,12 +249,13 @@ export const editPlan = clientTool({
   title: "Edit the plan",
   description: [
     "Change the client's active plan. Pick an action and give the fields it needs (ids come from get_active_program):",
-    "add_workout: week, name, optional copyFromWorkoutId.",
+    "add_workout: name, weekday (monday…sunday), optional copyFromWorkoutId. It goes on that weekday in every remaining week (scope this_week: this week only); the result lists the dates. Without a weekday, week puts it on that week's first free day.",
     "remove_workout: assignedWorkoutId. Anything already logged in it stays in the history.",
     "add_exercise: assignedWorkoutId, exerciseId or slug, optional sets / repMin / repMax / weightLb.",
     "remove_exercise: planExerciseId.",
     "swap_exercise: planExerciseId, exerciseId or slug. Sets and reps carry over; the target weight resets.",
     "set_targets: planExerciseId, any of sets / repMin / repMax / weightLb.",
+    "remove_exercise, swap_exercise and set_targets change that workout AND the same workout in every remaining week (finished and started workouts are never changed); pass scope: this_week for this one only. The result says how many workouts and weeks changed: tell the person.",
     "set_note: text (empty clears it), optional assignedWorkoutId to note one workout instead of the whole plan.",
     "set_lighter_weeks: on (true or false). Lighter weeks are the last week of every 4-week block.",
   ].join("\n"),
@@ -222,6 +267,9 @@ export const editPlan = clientTool({
     assignedWorkoutId: Id.optional(),
     planExerciseId: Id.optional(),
     week: z.number().int().min(1).max(52).optional(),
+    weekday: z.enum(WEEKDAYS).optional(),
+    scope: z.enum(["remaining", "this_week"]).optional().describe("remaining (default) or this_week. For add_workout, remove_exercise, swap_exercise, set_targets."),
+    timezone: TimeZoneArg,
     name: z.string().trim().min(1).max(LIMITS.name).optional(),
     copyFromWorkoutId: Id.optional(),
     ...exerciseRef,

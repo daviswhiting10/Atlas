@@ -13,6 +13,15 @@ import { GUEST_EMAIL_DOMAIN } from "@/lib/auth/route-policy";
 
 type GuestInput = { name?: string; prefs?: Prefs; demo?: boolean };
 
+/** The browser's IANA zone ("America/New_York"), or undefined: the plan starts on the person's today, not the server's. */
+export function browserZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Creates a guest account (optionally pre-filled with demo history) and enters the app. */
 export function useGuestSignIn() {
   const [pending, setPending] = useState<null | "plan" | "demo">(null);
@@ -26,7 +35,7 @@ export function useGuestSignIn() {
       // Loaded on demand: importing next-auth/react at module level breaks
       // server rendering of any page that includes this component.
       const { signIn } = await import("next-auth/react");
-      const res = await signIn("guest", { payload: JSON.stringify(input), redirect: false });
+      const res = await signIn("guest", { payload: JSON.stringify({ ...input, timeZone: browserZone() }), redirect: false });
       if (res?.code === "demo_busy") {
         setPending(null);
         setBusy(input);

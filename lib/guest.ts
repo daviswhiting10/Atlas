@@ -15,6 +15,7 @@ import { DEMO_CAPS, DemoBusyError, demoBusy } from "@/lib/guest-rules";
 export { DEMO_CAPS, DemoBusyError, demoBusy };
 import { createPlanForClient, ensureCatalog, seedDemoHistory } from "@/lib/plan/persist";
 import { sealNow } from "@/lib/goals/data";
+import { ianaZone, localDay } from "@/lib/athlete/sessions";
 
 import { GUEST_EMAIL_DOMAIN } from "@/lib/auth/route-policy";
 export { GUEST_EMAIL_DOMAIN };
@@ -70,6 +71,8 @@ export async function createGuest(input: {
   demo?: boolean;
   /** Caller's IP, when known, for the per-visitor limit. */
   ip?: string | null;
+  /** The browser's IANA zone (validated in createAthlete). */
+  timeZone?: unknown;
 }): Promise<NewAthlete | NewDemo> {
   if (input.demo === true) {
     await assertDemoCapacity(input.ip ?? null);
@@ -102,13 +105,21 @@ export async function createAthlete(input: {
   prefs?: unknown;
   email: string;
   passwordHash: string | null;
+  /** The browser's IANA zone: saved on the account, and the plan starts on today there. Anything else is ignored. */
+  timeZone?: unknown;
+  /** The clock (tests). */
+  now?: Date;
 }): Promise<NewAthlete> {
   const prefs = normalizePrefs(input.prefs);
   const name = (typeof input.name === "string" ? input.name : "").trim().slice(0, 40) || "Athlete";
   const email = input.email;
   const meta: AthleteMeta = { prefs, demo: false };
+  const timeZone = ianaZone(input.timeZone);
 
-  const startDate = new Date();
+  // Today in the person's zone, not the server's (UTC): after 7 pm in New York, UTC is already tomorrow. Plan dates are
+  // calendar days stored as the server's midnight of the day.
+  const now = input.now ?? new Date();
+  const startDate = timeZone ? new Date(`${localDay(now, timeZone)}T00:00:00`) : new Date(now);
   startDate.setHours(0, 0, 0, 0);
 
   await ensureCatalog(); // shared library rows; resolved before the transaction opens
@@ -118,7 +129,7 @@ export async function createAthlete(input: {
     async (tx) => {
       const workspace = await tx.workspace.create({ data: { name: `${name} — personal` }, select: { id: true } });
       const user = await tx.user.create({
-        data: { name, email, passwordHash: input.passwordHash, role: "CLIENT", workspaceId: workspace.id, emailVerified: input.passwordHash ? null : new Date() },
+        data: { name, email, passwordHash: input.passwordHash, role: "CLIENT", workspaceId: workspace.id, emailVerified: input.passwordHash ? null : new Date(), timeZone },
         select: { id: true },
       });
       const profile = await tx.clientProfile.create({

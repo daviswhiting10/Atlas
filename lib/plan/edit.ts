@@ -79,6 +79,45 @@ async function ownExercise(scope: PlanScope, aweId: string) {
   return e;
 }
 
+/**
+ * How far a per-exercise edit reaches: this one workout ("this_week", the app's edits), or it and the same exercise in
+ * every later instance of the same workout ("remaining"). Later = scheduled after it, still planned, with no session yet:
+ * a logged or started workout is never changed. In "remaining", the workout itself is left alone when it is finished.
+ */
+export type Reach = "remaining" | "this_week";
+/** What an edit changed: the workouts, the plan weeks they are in (1-indexed), and later instances skipped (a clash). */
+export type Changed = { workouts: number; weeks: number[]; skipped: number };
+type ReachRow = { id: string; exerciseId: string; assignedWorkoutId: string; prescribedSets: Prisma.JsonValue; week: number; first: boolean };
+
+async function reachOf(scope: PlanScope, aweId: string, reach: Reach): Promise<ReachRow[]> {
+  const e = await ownExercise(scope, aweId);
+  const w = await prisma.assignedWorkout.findUniqueOrThrow({
+    where: { id: e.assignedWorkoutId },
+    select: { programAssignmentId: true, sourceWorkoutId: true, name: true, scheduledDate: true, workoutLog: { select: { completedAt: true } }, programAssignment: { select: { startDate: true } } },
+  });
+  const start = w.programAssignment.startDate.getTime();
+  const weekOf = (d: Date) => Math.max(1, Math.floor(Math.round((d.getTime() - start) / DAY_MS) / 7) + 1);
+  const self: ReachRow = { ...e, week: weekOf(w.scheduledDate), first: true };
+  if (reach === "this_week") return [self];
+  const later = await prisma.assignedWorkoutExercise.findMany({
+    where: {
+      exerciseId: e.exerciseId,
+      id: { not: e.id },
+      assignedWorkout: { ...sameWorkout(w), scheduledDate: { gt: w.scheduledDate }, status: "PLANNED", workoutLog: { is: null } },
+    },
+    orderBy: { assignedWorkout: { scheduledDate: "asc" } },
+    select: { id: true, exerciseId: true, assignedWorkoutId: true, prescribedSets: true, assignedWorkout: { select: { scheduledDate: true } } },
+  });
+  const rows = later.map(({ assignedWorkout, ...r }) => ({ ...r, week: weekOf(assignedWorkout.scheduledDate), first: false }));
+  return w.workoutLog?.completedAt ? rows : [self, ...rows];
+}
+
+const changedOf = (rows: ReachRow[], skipped = 0): Changed => ({
+  workouts: new Set(rows.map((r) => r.assignedWorkoutId)).size,
+  weeks: Array.from(new Set(rows.map((r) => r.week))).sort((a, b) => a - b),
+  skipped,
+});
+
 /** A catalog slug, or the id of any exercise this workspace may see. */
 async function resolveExercise(scope: PlanScope, ref: { slug?: string; exerciseId?: string }) {
   if (ref.slug) {
@@ -188,6 +227,101 @@ export async function addWorkout(scope: PlanScope, input: { week: number; name: 
   return { workoutId: created.id };
 }
 
+export const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+const plusDays = (day: string, k: number) => new Date(Date.parse(`${day}T12:00:00Z`) + k * DAY_MS).toISOString().slice(0, 10);
+/** 0 = Monday. */
+const dowOf = (day: string) => (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7;
+
+/**
+ * Add a workout on a weekday: on that day of the week (plan weeks are 7-day windows from the start date) in this plan
+ * week only, or in it and every later week of the plan ("remaining"). Days before `today` (the person's calendar day) are
+ * left out, as is a week that is full. Each lands on its real date, in plan order after what is on or before that day.
+ * Returns the days it landed on (YYYY-MM-DD).
+ */
+export async function addWorkoutOnWeekday(
+  scope: PlanScope,
+  input: { name: string; weekday: Weekday; reach: Reach; today: string; week?: number; copyFromWorkoutId?: string }
+): Promise<{ workouts: Array<{ workoutId: string; day: string; week: number }>; skippedFull: number }> {
+  const name = cleanText(input.name, LIMITS.name);
+  if (!name) throw invalid("Give the workout a name.");
+  const plan = await prisma.programAssignment.findFirst({
+    where: planWhere(scope),
+    orderBy: { createdAt: "desc" },
+    select: { id: true, startDate: true, assignedWorkouts: { select: { id: true, order: true, scheduledDate: true } } },
+  });
+  if (!plan) throw notFound("An active plan");
+
+  const start = isoDay(plan.startDate);
+  const weekOfDay = (day: string) => Math.floor(Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${start}T12:00:00Z`)) / DAY_MS) / 7) + 1;
+  const rows = plan.assignedWorkouts.map((w) => ({ day: isoDay(w.scheduledDate), order: w.order }));
+  const lastWeek = rows.reduce((m, r) => Math.max(m, weekOfDay(r.day)), 1);
+  const fromWeek = input.week ?? Math.max(1, weekOfDay(input.today));
+  const toWeek = input.reach === "this_week" ? fromWeek : lastWeek;
+  if (fromWeek > Math.max(lastWeek, 12)) throw invalid("That week is past the end of the plan.");
+  const offset = (WEEKDAYS.indexOf(input.weekday) - dowOf(start) + 7) % 7;
+  const days: string[] = [];
+  for (let k = fromWeek; k <= toWeek; k++) {
+    const day = plusDays(start, (k - 1) * 7 + offset);
+    if (day >= input.today) days.push(day);
+  }
+  if (days.length === 0) throw invalid(input.reach === "this_week" ? "That day has already passed this week." : "No weeks of the plan are left for that day.");
+
+  const source = input.copyFromWorkoutId
+    ? await prisma.assignedWorkout.findFirst({
+        where: { id: input.copyFromWorkoutId, programAssignmentId: plan.id },
+        select: { exercises: { orderBy: { order: "asc" }, select: { exerciseId: true, order: true, prescribedSets: true, section: true } } },
+      })
+    : null;
+  if (input.copyFromWorkoutId && !source) throw notFound("The workout to copy");
+
+  return prisma.$transaction(
+    async (tx) => {
+      const made: Array<{ workoutId: string; day: string; week: number }> = [];
+      let skippedFull = 0;
+      for (const day of days) {
+        const week = weekOfDay(day);
+        const inWeek = rows.filter((r) => weekOfDay(r.day) === week);
+        if (inWeek.length >= LIMITS.workoutsPerWeek) {
+          skippedFull++;
+          continue;
+        }
+        // After what is on or before this day in its week; else before the week's first; else after the weeks before it.
+        const before = inWeek.filter((r) => r.day <= day);
+        const after = inWeek.filter((r) => r.day > day);
+        const order = before.length
+          ? Math.max(...before.map((r) => r.order)) + 1
+          : after.length
+            ? Math.min(...after.map((r) => r.order))
+            : rows.filter((r) => r.day < day).reduce((m, r) => Math.max(m, r.order), 0) + 1;
+        await tx.assignedWorkout.updateMany({ where: { programAssignmentId: plan.id, order: { gte: order } }, data: { order: { increment: 1 } } });
+        for (const r of rows) if (r.order >= order) r.order++;
+        const created = await tx.assignedWorkout.create({
+          data: {
+            workspaceId: scope.workspaceId,
+            programAssignmentId: plan.id,
+            name,
+            // Plan dates are calendar days stored as the server's midnight of the day (read back with toISOString).
+            scheduledDate: new Date(`${day}T00:00:00`),
+            loggedBy: "CLIENT",
+            status: "PLANNED",
+            order,
+            exercises: {
+              create: (source?.exercises ?? []).map((e) => ({ workspaceId: scope.workspaceId, exerciseId: e.exerciseId, order: e.order, prescribedSets: e.prescribedSets as Prisma.InputJsonValue, section: e.section })),
+            },
+          },
+          select: { id: true },
+        });
+        rows.push({ day, order });
+        made.push({ workoutId: created.id, day, week });
+      }
+      return { workouts: made, skippedFull };
+    },
+    { timeout: 20_000, maxWait: 10_000 }
+  );
+}
+
 /**
  * Take a workout out of the plan. Anything already logged in it is kept: the
  * session becomes a standalone one and its sets stay in the charts.
@@ -231,44 +365,58 @@ export async function addExercise(
   return { aweId: created.id };
 }
 
-/** Remove an exercise from a workout. Sets already logged for it are kept as history. */
-export async function removeExercise(scope: PlanScope, aweId: string): Promise<void> {
-  const e = await ownExercise(scope, aweId);
+/** Remove an exercise from a workout (and, reaching "remaining", from the later ones). Sets already logged for it are kept as history. */
+export async function removeExercise(scope: PlanScope, aweId: string, reach: Reach = "this_week"): Promise<Changed> {
+  const rows = await reachOf(scope, aweId, reach);
+  const ids = rows.map((r) => r.id);
   await prisma.$transaction([
-    prisma.setLog.updateMany({ where: { assignedWorkoutExerciseId: e.id }, data: { assignedWorkoutExerciseId: null } }),
-    prisma.assignedWorkoutExercise.delete({ where: { id: e.id } }),
+    prisma.setLog.updateMany({ where: { assignedWorkoutExerciseId: { in: ids } }, data: { assignedWorkoutExerciseId: null } }),
+    prisma.assignedWorkoutExercise.deleteMany({ where: { id: { in: ids } } }),
   ]);
+  return changedOf(rows);
 }
 
 /**
- * Replace an exercise with another in this one workout. Sets already logged
- * stay with the exercise they were actually done on.
+ * Replace an exercise with another in this one workout (and, reaching "remaining", in the later ones; one that has the
+ * new exercise already is skipped and counted). Sets already logged stay with the exercise they were actually done on.
  */
-export async function swapExercise(scope: PlanScope, input: { aweId: string; slug?: string; exerciseId?: string }): Promise<void> {
-  const e = await ownExercise(scope, input.aweId);
+export async function swapExercise(scope: PlanScope, input: { aweId: string; slug?: string; exerciseId?: string }, reach: Reach = "this_week"): Promise<Changed> {
+  const rows = await reachOf(scope, input.aweId, reach);
   const next = await resolveExercise(scope, input);
-  if (next.id === e.exerciseId) return;
+  const todo = rows.filter((r) => r.exerciseId !== next.id);
+  if (todo.length === 0) return changedOf([]);
 
-  const clash = await prisma.assignedWorkoutExercise.findFirst({ where: { assignedWorkoutId: e.assignedWorkoutId, exerciseId: next.id }, select: { id: true } });
-  if (clash) throw invalid("That exercise is already in this workout.");
+  const clashes = new Set(
+    (await prisma.assignedWorkoutExercise.findMany({ where: { assignedWorkoutId: { in: todo.map((r) => r.assignedWorkoutId) }, exerciseId: next.id }, select: { assignedWorkoutId: true } })).map((c) => c.assignedWorkoutId)
+  );
+  if (todo.some((r) => r.first && clashes.has(r.assignedWorkoutId))) throw invalid("That exercise is already in this workout.");
+  const swap = todo.filter((r) => !clashes.has(r.assignedWorkoutId));
 
-  const previous = (e.prescribedSets as SetShape[] | null) ?? [];
-  // Keep the set count; the rep range carries over unless the unit changes; the weight never does.
-  const sameUnit = (previous[0]?.unit ?? "reps") === next.unit;
-  const sets = buildSets({ sets: previous.length || 3, weight: null, ...(sameUnit ? {} : { repMin: undefined, repMax: undefined }) }, next.unit, sameUnit ? previous : undefined);
-
-  await prisma.$transaction([
-    prisma.setLog.updateMany({ where: { assignedWorkoutExerciseId: e.id }, data: { assignedWorkoutExerciseId: null } }),
-    prisma.assignedWorkoutExercise.update({ where: { id: e.id }, data: { exerciseId: next.id, prescribedSets: sets } }),
-  ]);
+  const writes = swap.flatMap((r) => {
+    const previous = (r.prescribedSets as SetShape[] | null) ?? [];
+    // Keep the set count; the rep range carries over unless the unit changes; the weight never does.
+    const sameUnit = (previous[0]?.unit ?? "reps") === next.unit;
+    const sets = buildSets({ sets: previous.length || 3, weight: null, ...(sameUnit ? {} : { repMin: undefined, repMax: undefined }) }, next.unit, sameUnit ? previous : undefined);
+    return [
+      prisma.setLog.updateMany({ where: { assignedWorkoutExerciseId: r.id }, data: { assignedWorkoutExerciseId: null } }),
+      prisma.assignedWorkoutExercise.update({ where: { id: r.id }, data: { exerciseId: next.id, prescribedSets: sets } }),
+    ];
+  });
+  await prisma.$transaction(writes);
+  return changedOf(swap, todo.length - swap.length);
 }
 
-/** Change the sets, rep range or target weight of one exercise in one workout. */
-export async function setTargets(scope: PlanScope, input: { aweId: string } & TargetInput): Promise<void> {
-  const e = await ownExercise(scope, input.aweId);
-  const previous = (e.prescribedSets as SetShape[] | null) ?? [];
-  const unit = previous[0]?.unit === "secs" ? "secs" : "reps";
-  await prisma.assignedWorkoutExercise.update({ where: { id: e.id }, data: { prescribedSets: buildSets(input, unit, previous) } });
+/** Change the sets, rep range or target weight of one exercise in one workout (and, reaching "remaining", in the later ones). */
+export async function setTargets(scope: PlanScope, input: { aweId: string } & TargetInput, reach: Reach = "this_week"): Promise<Changed> {
+  const rows = await reachOf(scope, input.aweId, reach);
+  await prisma.$transaction(
+    rows.map((r) => {
+      const previous = (r.prescribedSets as SetShape[] | null) ?? [];
+      const unit = previous[0]?.unit === "secs" ? "secs" : "reps";
+      return prisma.assignedWorkoutExercise.update({ where: { id: r.id }, data: { prescribedSets: buildSets(input, unit, previous) } });
+    })
+  );
+  return changedOf(rows);
 }
 
 // ── Supersets kept in the plan ──────────────────────────────────────────────

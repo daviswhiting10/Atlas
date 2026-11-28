@@ -58,7 +58,7 @@ const NewAccount = z.object({
 });
 
 /** Sign up: a self-serve athlete with their own plan, reachable from any device. */
-export async function createAccount(raw: { name: string; email: string; password: string; prefs: unknown; allowWeak?: boolean }): Promise<AccountResult> {
+export async function createAccount(raw: { name: string; email: string; password: string; prefs: unknown; allowWeak?: boolean; timeZone?: string }): Promise<AccountResult> {
   const parsed = NewAccount.safeParse(raw);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
   const { name, email, password, prefs } = parsed.data;
@@ -70,7 +70,7 @@ export async function createAccount(raw: { name: string; email: string; password
   if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) return { ok: false, error: TAKEN };
 
   try {
-    await createAthlete({ name, email, prefs, passwordHash: await hashPassword(password) });
+    await createAthlete({ name, email, prefs, passwordHash: await hashPassword(password), timeZone: raw.timeZone });
     return { ok: true };
   } catch (err) {
     if (isUniqueViolation(err)) return { ok: false, error: TAKEN };

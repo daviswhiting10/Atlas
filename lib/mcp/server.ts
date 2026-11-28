@@ -12,7 +12,7 @@ import type { McpCaller, McpTransport } from "./context";
 import { lookupClient, lookupOwnClient } from "./data";
 import { allowMcpWrite } from "./write-limit";
 import { executeTool, type ToolDef, type ToolDeps, type ToolResult } from "./tool";
-import { getExerciseHistory, getWorkoutHistory, logOffPlanWorkout, logWorkout } from "./tools/workouts";
+import { getExerciseHistory, getWorkoutHistory, logOffPlanWorkout, logWorkout, moveSession } from "./tools/workouts";
 import { analyzeProgress } from "./tools/progress";
 import { generateProgram, getActiveProgram } from "./tools/programs";
 import { searchExercises } from "./tools/exercises";
@@ -21,9 +21,9 @@ import { editPlan } from "./tools/plan";
 import { createPlanFromOutline } from "./tools/outline";
 
 /**
- * Twelve tools, each a whole job: read the athlete, the plan, the history and
+ * Thirteen tools, each a whole job: read the athlete, the plan, the history and
  * the progress; get next-session advice; find an exercise; log a plan session or an off-plan one;
- * edit the plan; write a new plan from an outline; and (for coaches) draft a program.
+ * move a session to another day; edit the plan; write a new plan from an outline; and (for coaches) draft a program.
  */
 export const TOOLS: ToolDef[] = [
   getUserFitnessProfile,
@@ -35,6 +35,7 @@ export const TOOLS: ToolDef[] = [
   searchExercises,
   logWorkout,
   logOffPlanWorkout,
+  moveSession,
   editPlan,
   createPlanFromOutline,
   generateProgram,
@@ -80,14 +81,18 @@ function toCallResult(result: ToolResult) {
   return { isError: true, content: [{ type: "text" as const, text: `${STATUS[result.outcome]}: ${result.message}` }] };
 }
 
+/** What to do so "done" is true: shared by the athlete's and the coach's instructions. */
+export const RULES =
+  "When the user reports sets they already did, log them with log_workout and complete: true, unless they say they are still training: an open workout is not in History or Progress, and the result says so. edit_plan's swap_exercise, remove_exercise and set_targets apply to that workout in every remaining week unless the user asks for this week only (scope: this_week); say how many weeks changed. Add a workout on a weekday (edit_plan add_workout with weekday: \"friday\") so it lands on that day in each remaining week; say the dates it landed on. To move a session to another day (\"move yesterday's session to today\"), use move_session with its workoutLogId from get_workout_history.";
+
 export function createMcpServer(caller: McpCaller, deps: ToolDeps): McpServer {
   const server = new McpServer(
     { name: "atlas", version: "1.0.0" },
     {
       instructions:
         caller.role === "CLIENT"
-          ? "Atlas training data for one athlete. Every tool acts on the signed-in athlete's own data; clientId can be omitted. Every result starts with actedOn; say what you logged or changed. Start with get_active_program (the plan, and the ids edits take) or analyze_progress (trends and records). get_training_recommendations says what to do next session and which lifts have stalled. Change the plan with edit_plan, write a new one with create_plan_from_outline (self-serve athletes), and record a session with log_workout (a plan workout) or log_off_plan_workout (anything else: a run, a walk, lifts with no plan workout); nothing deletes logged history. Pass the user's timezone (their IANA zone) to every tool that takes it whenever you know it, so today is their today; left out, Atlas uses the zone saved from their device, else UTC. Weights are in pounds."
-          : "Atlas coaching data for one workspace. Whenever the user names a client (or means one), pass that client's clientId. With no clientId, a tool acts on the coach's OWN training (\"my workout\", \"build me a plan\"), when they train in Atlas. Every result starts with actedOn: tell the user whose data you read or changed (\"Logged for you\" or \"Logged for <client name>\"), and if it isn't who they meant, say so before doing anything else. Start with get_active_program (the plan, and the ids edits take) or analyze_progress (trends and records). get_training_recommendations says what to do next session and which lifts have stalled. Change a plan with edit_plan, write a new plan with create_plan_from_outline (a draft for a client; live at once for the coach's own training), and record a session with log_workout (a plan workout) or log_off_plan_workout (a run, a walk, lifts with no plan workout). Pass the user's timezone (their IANA zone) to every tool that takes it whenever you know it, so today is their today; left out, Atlas uses the zone saved from their device, else UTC. generate_program drafts a program as text and saves nothing. Weights are in pounds.",
+          ? `Atlas training data for one athlete. Every tool acts on the signed-in athlete's own data; clientId can be omitted. Every result starts with actedOn; say what you logged or changed. Start with get_active_program (the plan, and the ids edits take) or analyze_progress (trends and records). get_training_recommendations says what to do next session and which lifts have stalled. Change the plan with edit_plan, write a new one with create_plan_from_outline (self-serve athletes), and record a session with log_workout (a plan workout) or log_off_plan_workout (anything else: a run, a walk, lifts with no plan workout); nothing deletes logged history. ${RULES} Pass the user's timezone (their IANA zone) to every tool that takes it whenever you know it, so today is their today; left out, Atlas uses the zone saved from their device, else UTC. Weights are in pounds.`
+          : `Atlas coaching data for one workspace. Whenever the user names a client (or means one), pass that client's clientId. With no clientId, a tool acts on the coach's OWN training ("my workout", "build me a plan"), when they train in Atlas. Every result starts with actedOn: tell the user whose data you read or changed ("Logged for you" or "Logged for <client name>"), and if it isn't who they meant, say so before doing anything else. Start with get_active_program (the plan, and the ids edits take) or analyze_progress (trends and records). get_training_recommendations says what to do next session and which lifts have stalled. Change a plan with edit_plan, write a new plan with create_plan_from_outline (a draft for a client; live at once for the coach's own training), and record a session with log_workout (a plan workout) or log_off_plan_workout (a run, a walk, lifts with no plan workout). ${RULES} Pass the user's timezone (their IANA zone) to every tool that takes it whenever you know it, so today is their today; left out, Atlas uses the zone saved from their device, else UTC. generate_program drafts a program as text and saves nothing. Weights are in pounds.`,
     }
   );
 

@@ -256,6 +256,7 @@ describe.skipIf(!RUN)("MCP tokens (local database)", () => {
       const deps = { transport: "http" as const, audit: async () => {}, lookupClient, allowWrite: async () => true };
       const caller = { userId: me.user, role: "CLIENT" as const, workspaceId: ws, clientProfileId: me.client };
       const w = planWorkouts[2];
+      const hike = await prisma.workoutLog.findFirstOrThrow({ where: { clientId: me.client!, title: "Hike" }, select: { id: true } });
       // Each tool a CLIENT may use, with arguments that reach its data. A write tool is checked on what it returns.
       const ARGS: Record<string, Array<Record<string, unknown>>> = {
         get_user_fitness_profile: [{}],
@@ -269,6 +270,8 @@ describe.skipIf(!RUN)("MCP tokens (local database)", () => {
         edit_plan: [{ action: "set_note", text: "Felt good" }],
         create_plan_from_outline: [{ name: "Privacy check", weeks: 1, days: [{ name: "Day 1", exercises: [{ exercise: "Back Squat", prescription: "3x8" }] }] }],
         log_off_plan_workout: [{ cardio: { activity: "walk", minutes: 20 } }],
+        // There and back, so the Hike stays where the later tests expect it.
+        move_session: [{ workoutLogId: hike.id, to: "2026-11-06", timezone: "UTC" }, { workoutLogId: hike.id, to: "2026-11-05", timezone: "UTC" }],
       };
       const clientTools = TOOLS.filter((t) => t.roles.includes("CLIENT"));
       expect(clientTools.map((t) => t.name).sort()).toEqual(Object.keys(ARGS).sort());

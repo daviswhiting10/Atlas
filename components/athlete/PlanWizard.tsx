@@ -12,7 +12,7 @@ import type { Equipment } from "@/lib/plan/catalog";
 import { rebuildPlan } from "@/lib/actions/athlete";
 import { createAccount } from "@/lib/actions/account";
 import { Problem } from "@/components/auth/problem";
-import { BuildingOverlay, useGuestSignIn } from "./guest";
+import { BuildingOverlay, browserZone, useGuestSignIn } from "./guest";
 import { CredentialFields, GoogleButton, PENDING_PLAN_KEY, inputClass, signInWithPassword } from "./account";
 import { cn } from "@/lib/utils";
 import { ExerciseName } from "@/components/ExerciseName";
@@ -300,7 +300,7 @@ export function PlanWizard({
     setAccountError(null);
     setAccountWeak(false);
     setCreating(true);
-    const res = await createAccount({ name, email, password, prefs, allowWeak });
+    const res = await createAccount({ name, email, password, prefs, allowWeak, timeZone: browserZone() });
     if (!res.ok) {
       setAccountError(res.error);
       setAccountWeak(res.weak === true);

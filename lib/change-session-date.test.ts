@@ -4,9 +4,12 @@ import { describe, expect, it } from "vitest";
 const r = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 describe("Change date (the calendar day a session was done on)", () => {
   const a = r("./actions/athlete.ts");
-  const fn = a.slice(a.indexOf("export async function changeMySessionDate"), a.indexOf("export async function freshLoggerSets"));
+  const action = a.slice(a.indexOf("export async function changeMySessionDate"), a.indexOf("export async function freshLoggerSets"));
+  // The rules live in one function, shared with the MCP move_session tool.
+  const fn = r("./sessions/move-date.ts");
   it("own sessions only, never the future", () => {
-    expect(fn).toContain("where: { id: parsed.data.workoutLogId, clientId }");
+    expect(action).toContain("moveSessionDate({ clientId, ...parsed.data");
+    expect(fn).toContain("where: { id: input.workoutLogId, clientId: input.clientId }");
     expect(fn).toContain("hasn't happened yet");
   });
   it("only the day moves: its plan day (assignedWorkoutId) and sets are not touched, the time of day is kept", () => {
