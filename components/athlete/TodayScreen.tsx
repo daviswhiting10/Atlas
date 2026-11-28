@@ -26,6 +26,7 @@ export function TodayScreen({
   report,
   nutrition,
   log,
+  prompt,
   base = "",
 }: {
   athlete: Pick<Athlete, "firstName" | "isDemo" | "isGuest" | "isCoach" | "selfServe" | "prefs">;
@@ -38,6 +39,8 @@ export function TodayScreen({
   nutrition?: ReactNode;
   /** The + Log pill (a sheet of what can be logged). Not shown in the demo. */
   log?: ReactNode;
+  /** The "What did you do?" prompt box: below Start, above Log another workout. Not shown in the demo. */
+  prompt?: ReactNode;
   /** Prefix for this screen's links ("/demo" keeps the demo inside /demo). */
   base?: string;
 }) {
@@ -89,6 +92,7 @@ export function TodayScreen({
           <Link href={`${base}/workouts/${next.id}`} prefetch className="press mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-dusk-button text-[17px] font-semibold text-dusk-button-text hover:bg-dusk-button/90 sm:max-w-sm">
             Start
           </Link>
+          {prompt && <div className="mt-3">{prompt}</div>}
           <Link href={`${base}/workouts/new`} className="press mt-1 flex min-h-11 w-full items-center justify-center text-[15px] font-medium text-ink-soft hover:text-ink sm:max-w-sm">
             Log another workout
           </Link>

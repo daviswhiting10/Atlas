@@ -1,0 +1,44 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { HANDOFF_KEY, saveForEdit, takeForEdit } from "./handoff";
+import type { ParsedWorkout } from "./types";
+
+const r = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
+const w: ParsedWorkout = { type: "strength", title: "Bench day", estMinutes: 30, durationMin: null, rounds: null, missingReps: false, exercises: [{ exerciseId: null, name: "Bench", asWritten: "bench", unit: "reps", sets: [{ weight: 185, reps: 8 }] }] };
+const memory = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
+
+describe("the Edit handoff to QuickLog", () => {
+  it("is read once and then gone", () => {
+    const s = memory();
+    saveForEdit(w, s);
+    expect(takeForEdit(s)).toEqual(w);
+    expect(takeForEdit(s)).toBeNull();
+  });
+  it("junk in the store is ignored, not thrown", () => {
+    const s = memory();
+    s.setItem(HANDOFF_KEY, "{not json");
+    expect(takeForEdit(s)).toBeNull();
+    s.setItem(HANDOFF_KEY, JSON.stringify({ nope: 1 }));
+    expect(takeForEdit(s)).toBeNull();
+  });
+});
+
+describe("the Today prompt box", () => {
+  it("sits between Start and Log another workout, and not for the demo or a guest", () => {
+    const t = r("components/athlete/TodayScreen.tsx");
+    expect(t.indexOf("/workouts/${next.id}")).toBeLessThan(t.indexOf("{prompt && "));
+    const at = t.indexOf("{prompt && ");
+    // The link text right after the box is "Log another workout" (nothing else sits between them).
+    expect(t.slice(at, at + 400)).toContain("Log another workout");
+    expect(r("app/(client)/today/page.tsx")).toContain("athlete.isDemo || athlete.isGuest ? undefined : <TodayPrompt />");
+  });
+  it("Start logging on a workout that is missing reps is Edit; the mic exists only where the browser has it", () => {
+    const b = r("components/athlete/WorkoutPromptBox.tsx");
+    expect(b).toContain("if (workout.missingReps) return edit();");
+    expect(b).toContain("speech.supported &&");
+    expect(r("hooks/use-speech-recognition.ts")).toContain("setSupported(ctor() != null)");
+  });
+  it("the sheet is drawn on <body> like the other sheets", () => {
+    expect(r("components/athlete/WorkoutPromptBox.tsx")).toContain("document.body");
+  });
+});
