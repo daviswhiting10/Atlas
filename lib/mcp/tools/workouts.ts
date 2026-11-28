@@ -22,7 +22,10 @@ import {
   Id,
   IsoDate,
   LoggedSetInput,
+  poundsFrom,
   TimeZoneArg,
+  UnitArg,
+  WeightArg,
 } from "../schemas";
 import { clientTool } from "../tool";
 
@@ -180,7 +183,7 @@ export const logWorkout = clientTool({
   name: "log_workout",
   title: "Log workout sets",
   description:
-    "Record sets for one of the client's assigned workouts. Sets are matched by exercise and set number, so calling again with the same set updates it. Set `complete: true` to finish the workout: only a finished workout counts in History and Progress. When the person reports sets they already did, finish it unless they say they are still training. The result says whether the workout is finished or still open, and lists newPRs and newMilestones earned by this call: tell the person about them.",
+    "Record sets for one of the client's assigned workouts. Weights are pounds; for kilograms pass unit: \"kg\" on the set (Atlas converts and the result's sets say the pounds stored). Sets are matched by exercise and set number, so calling again with the same set updates it. Set `complete: true` to finish the workout: only a finished workout counts in History and Progress. When the person reports sets they already did, finish it unless they say they are still training. The result says whether the workout is finished or still open, and lists newPRs and newMilestones earned by this call: tell the person about them.",
   permission: "write",
   roles: ALL_ROLES,
   input: z.object({
@@ -200,6 +203,12 @@ export const logWorkout = clientTool({
     timezone: TimeZoneArg,
   }),
   async handler({ client, caller }, args) {
+    // Every weight read as pounds before anything is written: one that can't be read fails the whole call.
+    const pounds = args.sets.map((s) => {
+      const w = poundsFrom(s.weight, s.unit);
+      if ("error" in w) throw invalid(`Set ${s.setNumber} of exercise ${s.exerciseId}: ${w.error} Nothing was logged.`);
+      return w;
+    });
     const tz = await zoneFor(client, args.timezone);
     const date = dayIn(args.date, tz);
     // Scope check before any write: the workout must belong to this client in this workspace.
@@ -248,10 +257,11 @@ export const logWorkout = clientTool({
           }));
 
         const written: Array<{ setLogId: string; exerciseId: string; weight: number | null; reps: number | null; resent: boolean }> = [];
-        for (const s of args.sets) {
+        for (let i = 0; i < args.sets.length; i++) {
+          const s = args.sets[i];
           const aweId = aweByExercise.get(s.exerciseId) as string;
           const data = {
-            weight: s.weight ?? null,
+            weight: pounds[i].lb,
             reps: s.reps,
             rpe: s.rpe ?? null,
             completed: true,
@@ -311,6 +321,8 @@ export const logWorkout = clientTool({
       workoutLogId: result.workoutLogId,
       workout: workout.name,
       setsWritten: args.sets.length,
+      // What was stored, so the AI can say it ("176.5 lb, from 80 kg"). weightLb null is bodyweight.
+      sets: args.sets.map((s, i) => ({ exerciseId: s.exerciseId, setNumber: s.setNumber, weightLb: pounds[i].lb, ...(pounds[i].from && { from: pounds[i].from }), reps: s.reps })),
       // Said plainly: an open workout isn't in History or Progress, so "done" would be wrong.
       ...(result.finished
         ? { status: "LOGGED", finished: true }
@@ -377,7 +389,8 @@ async function awardAndReport(client: ScopedClient, written: WrittenSet[], sessi
 }
 
 const OffPlanSet = z.object({
-  weight: z.number().min(0).max(QUICK_LIMITS.weight).nullable().optional().catch(null).describe("Pounds (per bell for dumbbells). Omit for bodyweight."),
+  weight: WeightArg.describe('Pounds (per bell for dumbbells), e.g. 185. For kilograms pass unit "kg". Omit for bodyweight.'),
+  unit: UnitArg,
   reps: z.number().int().min(0).max(QUICK_LIMITS.reps).nullable().catch(null).describe("Reps, or seconds for a timed exercise."),
   band: z.enum(BANDS).nullable().optional().catch(null),
   implements: LoggedSetInput.shape.implements,
@@ -387,7 +400,7 @@ export const logOffPlanWorkout = clientTool({
   name: "log_off_plan_workout",
   title: "Log an off-plan workout",
   description:
-    "Record a finished workout that isn't in the plan, in one call, like Quick log in Atlas: lifts (`exercises`, each by exerciseId or by name; a name lands on what this person already logs, as create_plan_from_outline matches) or cardio (`cardio`: a run, a walk or other, with minutes and/or distance). One or the other per call. It counts in History, the heatmap and Progress. A set counts once it has reps. The result names what each exercise matched and lists newPRs and newMilestones: tell the person about them.",
+    "Record a finished workout that isn't in the plan, in one call, like Quick log in Atlas: lifts (`exercises`, each by exerciseId or by name; a name lands on what this person already logs, as create_plan_from_outline matches) or cardio (`cardio`: a run, a walk or other, with minutes and/or distance). One or the other per call. Weights are pounds; for kilograms pass unit: \"kg\" on the set (the result's sets say the pounds stored). It counts in History, the heatmap and Progress. A set counts once it has reps. The result names what each exercise matched and lists newPRs and newMilestones: tell the person about them.",
   permission: "write",
   roles: ALL_ROLES,
   input: z.object({
@@ -411,6 +424,14 @@ export const logOffPlanWorkout = clientTool({
       .optional(),
   }),
   async handler({ client, caller }, args) {
+    // Every weight read as pounds first, before a name can create an exercise: one that can't be read fails the call.
+    const pounds = (args.exercises ?? []).map((e, i) =>
+      e.sets.map((s, k) => {
+        const w = poundsFrom(s.weight, s.unit, QUICK_LIMITS.weight);
+        if ("error" in w) throw invalid(`Exercise ${i + 1} (${e.name ?? e.exerciseId}), set ${k + 1}: ${w.error} Nothing was logged.`);
+        return w;
+      }),
+    );
     const tz = await zoneFor(client, args.timezone);
     const date = dayIn(args.date, tz);
     if (date.getTime() > Date.now() + 36 * 3_600_000) throw invalid("That date is in the future.");
@@ -439,19 +460,20 @@ export const logOffPlanWorkout = clientTool({
     // person (their history first, then the workspace, the library, a close match, or a new exercise).
     const named = args.exercises!.flatMap((e) => (e.exerciseId || !e.name ? [] : [e.name]));
     const byName = named.length > 0 ? await resolveForClient(named, client) : new Map<string, { id: string; name: string; how: How }>();
-    const exercises: Array<{ id: string; name: string; equipment: string | null; asWritten: string | null; how: How | "by id"; sets: z.output<typeof OffPlanSet>[] }> = [];
-    for (const e of args.exercises!) {
+    const exercises: Array<{ id: string; name: string; equipment: string | null; asWritten: string | null; how: How | "by id"; sets: Array<z.output<typeof OffPlanSet> & { lb: number | null; from?: string }> }> = [];
+    for (let i = 0; i < args.exercises!.length; i++) {
+      const e = args.exercises![i];
       const hit = e.exerciseId ? null : e.name ? byName.get(e.name) : null;
       const found = e.exerciseId ? await findVisibleExercise(e.exerciseId, client.workspaceId) : hit ? await findVisibleExercise(hit.id, client.workspaceId) : null;
       if (!found) throw e.exerciseId ? notFound(`Exercise ${e.exerciseId} not found.`) : invalid("Each exercise needs an exerciseId or a name.");
-      exercises.push({ id: found.id, name: found.name, equipment: found.equipment, asWritten: e.exerciseId ? null : e.name!, how: hit?.how ?? "by id", sets: e.sets });
+      exercises.push({ id: found.id, name: found.name, equipment: found.equipment, asWritten: e.exerciseId ? null : e.name!, how: hit?.how ?? "by id", sets: e.sets.map((s, k) => ({ ...s, ...pounds[i][k] })) });
     }
     // The app's rule for what is saved (lib/sessions/quick-log): a set with reps; an exercise left with none is dropped.
     const clean = cleanSession({
       date: "2000-01-01",
       title: args.title,
       durationMin: args.durationMin ?? null,
-      exercises: exercises.map((e) => ({ exerciseId: e.id, name: e.name, sets: e.sets.map((s) => ({ weight: s.weight ?? null, reps: s.reps, band: s.band ?? null })) })),
+      exercises: exercises.map((e) => ({ exerciseId: e.id, name: e.name, sets: e.sets.map((s) => ({ weight: s.lb, reps: s.reps, band: s.band ?? null })) })),
     });
     if (clean.totalSets === 0) throw invalid("Add reps to at least one set.");
 
@@ -487,7 +509,12 @@ export const logOffPlanWorkout = clientTool({
       ...base,
       workoutLogId: saved.workoutLogId,
       title: clean.title ?? "Off-plan session",
-      exercises: exercises.map((e) => ({ asWritten: e.asWritten, matched: e.name, exerciseId: e.id, how: e.how })),
+      // What was stored per set, so the AI can say it ("176.5 lb, from 80 kg"). weightLb null is bodyweight.
+      exercises: exercises.map((e) => {
+        const sent = e.sets.filter((s) => s.reps != null && s.reps > 0);
+        const kept = clean.exercises.find((c) => c.exerciseId === e.id)?.sets ?? [];
+        return { asWritten: e.asWritten, matched: e.name, exerciseId: e.id, how: e.how, sets: kept.map((s, k) => ({ weightLb: s.weight, ...(sent[k]?.from && { from: sent[k].from }), reps: s.reps, ...(s.band && { band: s.band }) })) };
+      }),
       setsLogged: saved.written.length,
       newPRs,
       newMilestones,

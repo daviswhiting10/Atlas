@@ -175,4 +175,93 @@ describe.skipIf(!RUN)("AI tools say what really happened (local database)", () =
     const junk = await athlete("junk", { timeZone: "Mars/Olympus" });
     expect((await prisma.user.findUniqueOrThrow({ where: { id: junk.user }, select: { timeZone: true } })).timeZone).toBeNull();
   });
+
+  // Fuzz run, Nov 28: short names made new exercises, and "80kg" was saved as bodyweight.
+  it("gym shorthand lands on the person's history (bench, flat bench, skullcrushers, incline bench); with no bench history, the library's Bench Press", async () => {
+    const C = await athlete("names", { timeZone: "UTC" });
+    const ex = (name: string) =>
+      prisma.exercise.create({ data: { workspaceId: C.ws, name, slug: `${name.toLowerCase().replace(/\W+/g, "-")}-${tag}`, movementPattern: "HORIZONTAL_PUSH", equipment: "BARBELL", primaryMuscles: [], secondaryMuscles: [], instructions: [] }, select: { id: true } });
+    const barbell = await ex("Barbell Bench Press");
+    const skull = await ex("Skull Crusher");
+    const incline = await ex("Incline Bench Press");
+    const dumbbell = await prisma.exercise.findFirstOrThrow({ where: { workspaceId: null, name: "Dumbbell Bench Press", mergedIntoId: null }, select: { id: true } });
+    const log = await prisma.workoutLog.create({ data: { clientId: C.client, source: "OFF_PLAN", title: "Old days", date: new Date("2026-10-01T12:00:00Z"), completedAt: new Date("2026-10-01T13:00:00Z") }, select: { id: true } });
+    const sets = (exerciseId: string, n: number) => Array.from({ length: n }, (_, i) => ({ workoutLogId: log.id, exerciseId, setNumber: i + 1, weight: 100, reps: 5, completed: true }));
+    await prisma.setLog.createMany({ data: [...sets(barbell.id, 14), ...sets(dumbbell.id, 3), ...sets(skull.id, 6), ...sets(incline.id, 4)] });
+    const before = await prisma.exercise.count({ where: { workspaceId: C.ws } });
+
+    const names = ["bench", "flat bench", "skullcrushers", "skull crushers", "incline bench"];
+    const r = await tool("log_off_plan_workout", C, { exercises: names.map((name) => ({ name, sets: [{ weight: 95, reps: 5 }] })) });
+    expect(r.outcome).toBe("ok");
+    const got = Object.fromEntries((r.data!.exercises as Array<{ asWritten: string; exerciseId: string; how: string }>).map((e) => [e.asWritten, [e.exerciseId, e.how]]));
+    expect(got).toEqual({
+      bench: [barbell.id, "your history"],
+      "flat bench": [barbell.id, "your history"],
+      skullcrushers: [skull.id, "your history"],
+      "skull crushers": [skull.id, "your history"],
+      "incline bench": [incline.id, "your history"],
+    });
+    expect(await prisma.exercise.count({ where: { workspaceId: C.ws } })).toBe(before);
+
+    // No bench history: the shared library's Bench Press, not a new exercise.
+    const D = await athlete("nobench", { timeZone: "UTC" });
+    const own = await prisma.exercise.count({ where: { workspaceId: D.ws } });
+    const d = await tool("log_off_plan_workout", D, { exercises: [{ name: "bench", sets: [{ weight: 95, reps: 5 }] }] });
+    expect(d.data!.exercises).toMatchObject([{ asWritten: "bench", matched: "Bench Press", how: "library" }]);
+    expect(await prisma.exercise.count({ where: { workspaceId: D.ws } })).toBe(own);
+  }, 60_000);
+
+  it("with no history and only the library's EZ-Bar Skull Crusher (as production), skullcrushers, skull crushers and skulls land on it; nothing is created", async () => {
+    const lib = await prisma.exercise.create({ data: { workspaceId: null, name: "EZ-Bar Skull Crusher", slug: `ez-bar-skull-crusher-${tag}`, movementPattern: "VERTICAL_PUSH", equipment: "barbell", primaryMuscles: [], secondaryMuscles: [], instructions: [] }, select: { id: true } });
+    try {
+      expect(await prisma.exercise.count({ where: { name: { contains: "skull", mode: "insensitive" }, mergedIntoId: null, workspaceId: null } })).toBe(1);
+      const F = await athlete("skulls", { timeZone: "UTC" });
+      const own = await prisma.exercise.count({ where: { workspaceId: F.ws } });
+      const names = ["skullcrushers", "skull crushers", "skulls"];
+      const r = await tool("log_off_plan_workout", F, { exercises: names.map((name) => ({ name, sets: [{ weight: 50, reps: 10 }] })) });
+      expect(r.outcome).toBe("ok");
+      expect(r.data!.exercises).toMatchObject(names.map((asWritten) => ({ asWritten, exerciseId: lib.id, matched: "EZ-Bar Skull Crusher", how: "library" })));
+      expect(await prisma.exercise.count({ where: { workspaceId: F.ws } })).toBe(own);
+    } finally {
+      await prisma.setLog.deleteMany({ where: { exerciseId: lib.id } });
+      await prisma.exercise.delete({ where: { id: lib.id } });
+    }
+  }, 60_000);
+
+  it("a weight in kilograms is stored in pounds and said back; one that can't be read fails the call and writes nothing; omitted is bodyweight", async () => {
+    const E = await athlete("kg", { timeZone: "UTC" });
+    const r = await tool("log_off_plan_workout", E, { exercises: [{ name: "Bench Press", sets: [{ weight: 80, unit: "kg", reps: 5 }, { weight: "80kg", reps: 5 }, { weight: "176 lb", reps: 5 }, { reps: 10 }] }] });
+    expect(r.outcome).toBe("ok");
+    expect((r.data!.exercises as Array<{ sets: unknown[] }>)[0].sets).toEqual([
+      { weightLb: 176.5, from: "80 kg", reps: 5 },
+      { weightLb: 176.5, from: "80 kg", reps: 5 },
+      { weightLb: 176, reps: 5 },
+      { weightLb: null, reps: 10 },
+    ]);
+    const stored = await prisma.setLog.findMany({ where: { workoutLogId: r.data!.workoutLogId as string }, orderBy: { setNumber: "asc" }, select: { weight: true } });
+    expect(stored.map((s) => s.weight)).toEqual([176.5, 176.5, 176, null]);
+
+    // "heavy": a validation error naming the set, and nothing written (not even the new exercise its name would make).
+    const logs = await prisma.workoutLog.count({ where: { clientId: E.client } });
+    const own = await prisma.exercise.count({ where: { workspaceId: E.ws } });
+    for (const weight of ["heavy", "80 stone"]) {
+      const bad = await tool("log_off_plan_workout", E, { exercises: [{ name: "Bench Press", sets: [{ weight: 100, reps: 5 }] }, { name: "Zercher Wobble Hold", sets: [{ weight: 50, reps: 5 }, { weight, reps: 5 }] }] });
+      expect(bad).toMatchObject({ outcome: "validation_error", message: expect.stringContaining(`Exercise 2 (Zercher Wobble Hold), set 2: "${weight}" isn't a weight`) });
+    }
+    expect(await prisma.workoutLog.count({ where: { clientId: E.client } })).toBe(logs);
+    expect(await prisma.exercise.count({ where: { workspaceId: E.ws } })).toBe(own);
+
+    // log_workout: the same rule on a plan workout.
+    const w = (await planOf(E))[0];
+    const exId = w.exercises[0].exerciseId;
+    const lw = await tool("log_workout", E, { assignedWorkoutId: w.id, sets: [{ exerciseId: exId, setNumber: 1, weight: 80, unit: "kg", reps: 5 }, { exerciseId: exId, setNumber: 2, reps: 8 }] });
+    expect(lw.data!.sets).toEqual([
+      { exerciseId: exId, setNumber: 1, weightLb: 176.5, from: "80 kg", reps: 5 },
+      { exerciseId: exId, setNumber: 2, weightLb: null, reps: 8 },
+    ]);
+    const sets = await prisma.setLog.count({ where: { workoutLog: { clientId: E.client } } });
+    const heavy = await tool("log_workout", E, { assignedWorkoutId: w.id, sets: [{ exerciseId: exId, setNumber: 3, weight: 100, reps: 5 }, { exerciseId: exId, setNumber: 4, weight: "heavy", reps: 5 }] });
+    expect(heavy).toMatchObject({ outcome: "validation_error", message: expect.stringContaining(`Set 4 of exercise ${exId}: "heavy" isn't a weight`) });
+    expect(await prisma.setLog.count({ where: { workoutLog: { clientId: E.client } } })).toBe(sets);
+  }, 60_000);
 });

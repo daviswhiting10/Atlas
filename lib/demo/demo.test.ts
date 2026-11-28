@@ -71,6 +71,15 @@ describe("week notes in the demo", () => {
   });
 });
 
+describe("Connect your AI is not in the demo", () => {
+  it("/demo/you has no Connect your AI (no account to make a token for); a real athlete's You has it", async () => {
+    const s = await import("./sample");
+    const { YouScreen } = await import("@/components/athlete/YouScreen");
+    expect(renderToStaticMarkup(h(YouScreen, { athlete: s.DEMO_ATHLETE, base: "/demo" }))).not.toContain("Connect your AI");
+    expect(renderToStaticMarkup(h(YouScreen, { athlete: s.DEMO_ATHLETE }))).toContain("Connect your AI");
+  });
+});
+
 describe("saves stay in memory; Reset restores exactly the sample", () => {
   it("a tick is kept for this tab, Reset empties it, and nothing is sent anywhere", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
