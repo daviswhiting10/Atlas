@@ -15,6 +15,8 @@ import { describeLast, describeLogged, prefillSets, type LastTime, type QuickSet
 import { ExerciseName } from "@/components/ExerciseName";
 import { formatClock, parseClock } from "@/lib/sessions/duration";
 import { timedKind } from "@/lib/plan/timed";
+import { takeForEdit } from "@/lib/workout-prompt/handoff";
+import type { ParsedWorkout } from "@/lib/workout-prompt/types";
 
 type Row = { weight: string; reps: string; band: QuickSet["band"] };
 type Item = {
@@ -87,6 +89,7 @@ export function QuickLog({
   backLabel,
   doneHref,
   initial,
+  fromPrompt = false,
 }: {
   /** A coach logging for a client; omitted when athletes log for themselves. */
   clientId?: string;
@@ -96,6 +99,8 @@ export function QuickLog({
   doneHref: string;
   /** An off-plan session being edited. */
   initial?: QuickLogInitial | null;
+  /** Opened from the Today prompt box's Edit: the parsed workout waiting in sessionStorage fills the form (once). */
+  fromPrompt?: boolean;
 }) {
   const router = useRouter();
   const draftKey = `atlas:quicklog:${clientId ?? "me"}${initial ? `:${initial.id}` : ""}`;
@@ -115,6 +120,8 @@ export function QuickLog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
+  // A line on top when the workout from the prompt box still needs something from the person.
+  const [promptHint, setPromptHint] = useState<string | null>(null);
   // One exercise is open at a time; the rest are one-line summaries. A saved
   // session being edited opens with every exercise summed up.
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -133,6 +140,29 @@ export function QuickLog({
   if (baseline.current === null) baseline.current = content({ date, items, title, notes, duration });
 
   useEffect(() => {
+    // From the prompt box: the parsed workout fills the form. It replaces any saved draft (the person just asked for this one).
+    if (fromPrompt && !initial) {
+      try {
+        const w: ParsedWorkout | null = takeForEdit(window.sessionStorage);
+        if (w) {
+          const rows = (e: ParsedWorkout["exercises"][number]) => e.sets.map((s) => toRow({ weight: s.weight, reps: s.reps, band: null }));
+          const next: Item[] = w.exercises.map((e) => ({ key: newKey(), exerciseId: e.exerciseId, name: e.name, isNew: e.exerciseId == null, last: "", unit: e.unit, loading: false, touched: true, rows: rows(e) }));
+          setItems(next);
+          setOpenKey(next[0]?.key ?? null);
+          setTitle(w.title);
+          const mins = w.durationMin ?? null;
+          if (mins) setDuration(String(Math.round(mins)));
+          if (w.type === "circuit" && w.rounds) setNotes(`${w.rounds} ${w.rounds === 1 ? "round" : "rounds"}`);
+          setMore(true);
+          if (w.missingReps) setPromptHint("Add the reps, then Save.");
+          window.localStorage.removeItem(draftKey);
+          setReady(true);
+          return;
+        }
+      } catch {
+        /* storage blocked: the form opens empty */
+      }
+    }
     try {
       const raw = window.localStorage.getItem(draftKey);
       if (raw) {
@@ -153,7 +183,7 @@ export function QuickLog({
       /* private window or blocked storage: start fresh */
     }
     setReady(true);
-  }, [draftKey]);
+  }, [draftKey, fromPrompt, initial]);
 
   useEffect(() => {
     if (!ready) return;
@@ -347,6 +377,11 @@ export function QuickLog({
 
       <h1 className="text-[34px] font-semibold leading-[1.05] tracking-[-0.03em] text-ink">{heading}</h1>
       {!initial && items.length === 0 && <p className="mt-1.5 text-[15px] text-ink-mute">Anything you did outside the plan. Add what you did; sets start from last time.</p>}
+      {promptHint && (
+        <p role="status" className="mt-2 text-[15px] font-medium text-ink">
+          {promptHint}
+        </p>
+      )}
       {restored && (
         <p className="mt-1 text-[13px] text-ink-mute">
           Picked up where you left off ·{" "}
