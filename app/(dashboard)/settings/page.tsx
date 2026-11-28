@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { PasswordPanel } from "@/components/athlete/account";
 import { HowItWorks } from "@/components/HowItWorks";
 import { ConnectAI } from "@/components/settings/ConnectAI";
+import { CoachLink } from "@/components/settings/CoachLink";
 import { GUEST_EMAIL_DOMAIN } from "@/lib/auth/route-policy";
 
 type Profile = { name: string; email: string; voiceProfile: string; hasPassword?: boolean };
@@ -129,6 +130,9 @@ export default function SettingsPage() {
       )}
 
       {saved && !guest && <ConnectAI className="rise rise-2 mt-10" />}
+
+      {/* The owner only (it shows nothing for anyone else). */}
+      {saved && !guest && <CoachLink className="rise rise-2 mt-10" />}
     </div>
   );
 }
