@@ -60,8 +60,9 @@ export function YouScreen({
 
       {/* A guest's own plan is worth keeping. */}
       {athlete.isGuest && !athlete.isDemo && <SaveAccountPanel className="mt-6" />}
-      {/* One row that opens in place, so You stays one screen; a coach connects theirs in Settings. */}
-      {!athlete.isGuest && !athlete.isDemo && !athlete.isCoach && <ConnectAI collapsible className="mt-6" />}
+      {/* One row that opens in place, so You stays one screen; a coach connects theirs in Settings. Not in /demo: there is
+          no account to make a token for (as the ⋯ menu's shortcut). */}
+      {!athlete.isGuest && !athlete.isDemo && !athlete.isCoach && base !== "/demo" && <ConnectAI collapsible className="mt-6" />}
     </div>
   );
 }
