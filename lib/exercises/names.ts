@@ -38,6 +38,7 @@ const JOINED: Array<[RegExp, string]> = [
   [/\bpull aparts?\b/g, "pullapart"],
   [/\bdead lift\b/g, "deadlift"],
   [/\bskull crushers?\b/g, "skullcrusher"],
+  [/\bez(?: ?bar)?\b/g, "ezbar"],
   [/\b(?:1|single) arm\b/g, "one arm"],
   [/\bhex bar\b/g, "trap bar"],
 ];

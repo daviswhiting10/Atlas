@@ -59,6 +59,20 @@ describe("bestMatch: a written name against what the person has logged", () => {
     expect(bestMatch("bench", [c("Bench Press", 0), c("Dumbbell Bench Press", 0), c("Barbell Incline Bench Press - Medium Grip", 0)])?.name).toBe("Bench Press");
   });
 
+  it("the EZ bar may be left out, like barbell; a dumbbell or cable still has to be written; two different bars never match", () => {
+    const library = [c("EZ-Bar Skull Crusher", 0), c("Dumbbell Bench Press", 0)];
+    for (const w of ["skullcrushers", "skull crushers", "skulls", "Skull Crusher", "ez bar skullcrusher", "EZ skull crushers"]) expect(bestMatch(w, library)?.name, w).toBe("EZ-Bar Skull Crusher");
+    expect(bestMatch("dumbbell skull crusher", library)).toBeNull();
+    expect(bestMatch("cable skull crusher", library)).toBeNull();
+    expect(nameMatch("ez bar curl", "EZ-Bar Curl")).toBe(2);
+    expect(nameMatch("ezbar curls", "EZ-Bar Curl")).toBe(2);
+    expect(nameMatch("Barbell Curl", "EZ-Bar Curl")).toBe(0);
+    // A bare "curl" is the bar curl (EZ or straight bar), never a dumbbell, hammer or leg curl.
+    const curls = [c("Dumbbell Curl", 40), c("Hammer Curl", 30), c("Leg Curl", 20), c("EZ-Bar Curl", 5)];
+    expect(bestMatch("curl", curls)?.name).toBe("EZ-Bar Curl");
+    expect(bestMatch("curl", curls.slice(0, 3))).toBeNull();
+  });
+
   it("nameMatch: same name 2, same lift 1, else 0", () => {
     expect(nameMatch("Pull-ups", "Pullup")).toBe(2);
     expect(nameMatch("OHP", "Standing Overhead Press")).toBe(1);

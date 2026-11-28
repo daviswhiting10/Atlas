@@ -211,6 +211,23 @@ describe.skipIf(!RUN)("AI tools say what really happened (local database)", () =
     expect(await prisma.exercise.count({ where: { workspaceId: D.ws } })).toBe(own);
   }, 60_000);
 
+  it("with no history and only the library's EZ-Bar Skull Crusher (as production), skullcrushers, skull crushers and skulls land on it; nothing is created", async () => {
+    const lib = await prisma.exercise.create({ data: { workspaceId: null, name: "EZ-Bar Skull Crusher", slug: `ez-bar-skull-crusher-${tag}`, movementPattern: "VERTICAL_PUSH", equipment: "barbell", primaryMuscles: [], secondaryMuscles: [], instructions: [] }, select: { id: true } });
+    try {
+      expect(await prisma.exercise.count({ where: { name: { contains: "skull", mode: "insensitive" }, mergedIntoId: null, workspaceId: null } })).toBe(1);
+      const F = await athlete("skulls", { timeZone: "UTC" });
+      const own = await prisma.exercise.count({ where: { workspaceId: F.ws } });
+      const names = ["skullcrushers", "skull crushers", "skulls"];
+      const r = await tool("log_off_plan_workout", F, { exercises: names.map((name) => ({ name, sets: [{ weight: 50, reps: 10 }] })) });
+      expect(r.outcome).toBe("ok");
+      expect(r.data!.exercises).toMatchObject(names.map((asWritten) => ({ asWritten, exerciseId: lib.id, matched: "EZ-Bar Skull Crusher", how: "library" })));
+      expect(await prisma.exercise.count({ where: { workspaceId: F.ws } })).toBe(own);
+    } finally {
+      await prisma.setLog.deleteMany({ where: { exerciseId: lib.id } });
+      await prisma.exercise.delete({ where: { id: lib.id } });
+    }
+  }, 60_000);
+
   it("a weight in kilograms is stored in pounds and said back; one that can't be read fails the call and writes nothing; omitted is bodyweight", async () => {
     const E = await athlete("kg", { timeZone: "UTC" });
     const r = await tool("log_off_plan_workout", E, { exercises: [{ name: "Bench Press", sets: [{ weight: 80, unit: "kg", reps: 5 }, { weight: "80kg", reps: 5 }, { weight: "176 lb", reps: 5 }, { reps: 10 }] }] });

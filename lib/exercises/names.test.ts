@@ -16,6 +16,7 @@ describe("nameKey", () => {
     expect(nameKey("1 arm row")).toBe(nameKey("One-Arm Row"));
     for (const w of ["skullcrushers", "skull crushers", "Skull-Crusher", "skullcrusher", "skulls"]) expect(nameKey(w), w).toBe(nameKey("Skull Crusher"));
     expect(nameKey("DB Skull Crushers")).toBe(nameKey("Dumbbell Skullcrusher"));
+    for (const w of ["EZ-Bar Curl", "ez bar curls", "ezbar curl", "EZ curl"]) expect(nameKey(w), w).toBe("ezbar curl");
   });
 
   it("keeps different exercises apart", () => {
