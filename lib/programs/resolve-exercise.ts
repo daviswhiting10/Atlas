@@ -12,7 +12,7 @@ type Resolved = { id: string; name: string; close?: true; created?: true };
  * or this workspace's own. Anything new is created privately for this
  * workspace, never in the shared library.
  */
-export async function resolveExercise(name: string, workspaceId: string): Promise<Resolved> {
+export async function resolveExercise(name: string, workspaceId: string, opts: { create?: boolean } = {}): Promise<Resolved> {
   const visible = visibleTo(workspaceId);
   // Coaches' shorthand, spelled out: "DB Bench Press" is the Dumbbell Bench Press.
   name = expandShorthand(name);
@@ -48,7 +48,8 @@ export async function resolveExercise(name: string, workspaceId: string): Promis
     if (ex) return { ...ex, close: true };
   }
 
-  // 4) create it, private to this workspace (the same path the picker uses)
+  // 4) create it, private to this workspace (the same path the picker uses). A preview (create: false) only says it's new: id "".
+  if (opts.create === false) return { id: "", name, created: true };
   const created = await createCustomExercise(workspaceId, name);
   if (!created) throw new Error("That exercise has no name.");
   return { id: created.id, name: created.name, created: true };
@@ -75,7 +76,7 @@ export function expandShorthand(name: string): string {
  * query and exact names in another (the workspace's own first); only the names neither finds go through the one-by-one
  * path (alternate names, the same name written differently, a near match, or a new exercise). Keys are the names as given.
  */
-export async function resolveExercises(names: string[], workspaceId: string): Promise<Map<string, Resolved>> {
+export async function resolveExercises(names: string[], workspaceId: string, opts: { create?: boolean } = {}): Promise<Map<string, Resolved>> {
   const out = new Map<string, Resolved>();
   const expanded = new Map(names.map((n) => [n, expandShorthand(n)] as const));
   const lower = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
@@ -119,7 +120,7 @@ export async function resolveExercises(names: string[], workspaceId: string): Pr
   const list = Array.from(groups.values());
   for (let i = 0; i < list.length; i += 6) {
     const batch = list.slice(i, i + 6);
-    const found = await Promise.all(batch.map((g) => resolveExercise(g[0], workspaceId)));
+    const found = await Promise.all(batch.map((g) => resolveExercise(g[0], workspaceId, opts)));
     batch.forEach((g, j) => g.forEach((n) => out.set(n, found[j])));
   }
   return out;
@@ -136,7 +137,7 @@ export type How = "your history" | "workspace" | "library" | "close match" | "ne
  *  3. the shared library and the importer's fallbacks (resolveExercises): a close match, else a new exercise for
  *     this workspace. Never dropped.
  */
-export async function resolveForClient(names: string[], client: { id: string; workspaceId: string }): Promise<Map<string, { id: string; name: string; how: How }>> {
+export async function resolveForClient(names: string[], client: { id: string; workspaceId: string }, opts: { create?: boolean } = {}): Promise<Map<string, { id: string; name: string; how: How }>> {
   const history = await loggedExercises(client);
   const own: Candidate[] = (await prisma.exercise.findMany({ where: { workspaceId: client.workspaceId, mergedIntoId: null }, select: { id: true, name: true } })).map((e) => ({ ...e, sets: 0 }));
   // The shared library with the same matcher ("Squat" is the library's "Back Squat"), before the importer's looser fallbacks.
@@ -151,7 +152,8 @@ export async function resolveForClient(names: string[], client: { id: string; wo
   }
   if (rest.length === 0) return out;
 
-  const found = await resolveExercises(rest, client.workspaceId);
+  // create: false is a preview (nothing written): a name with no match comes back as new with id "".
+  const found = await resolveExercises(rest, client.workspaceId, opts);
   const logged = new Set(history.map((h) => h.id));
   const shared = new Set((await prisma.exercise.findMany({ where: { id: { in: Array.from(found.values(), (f) => f.id) }, workspaceId: null }, select: { id: true } })).map((e) => e.id));
   for (const n of rest) {
