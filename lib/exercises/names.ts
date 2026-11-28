@@ -18,6 +18,7 @@ const SHORT: Record<string, string> = {
   rdl: "romanian deadlift",
   rdls: "romanian deadlift",
   ohp: "overhead press",
+  skulls: "skull crusher",
   bw: "bodyweight",
   // Spellings seen in coaches' sheets.
   glue: "glute",
@@ -36,6 +37,7 @@ const JOINED: Array<[RegExp, string]> = [
   [/\bpull downs?\b/g, "pulldown"],
   [/\bpull aparts?\b/g, "pullapart"],
   [/\bdead lift\b/g, "deadlift"],
+  [/\bskull crushers?\b/g, "skullcrusher"],
   [/\b(?:1|single) arm\b/g, "one arm"],
   [/\bhex bar\b/g, "trap bar"],
 ];

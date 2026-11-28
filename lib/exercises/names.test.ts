@@ -14,6 +14,8 @@ describe("nameKey", () => {
     expect(nameKey("Glue bridge")).toBe(nameKey("Glute Bridge"));
     expect(nameKey("hexbar deadlift")).toBe(nameKey("Trap Bar Deadlift"));
     expect(nameKey("1 arm row")).toBe(nameKey("One-Arm Row"));
+    for (const w of ["skullcrushers", "skull crushers", "Skull-Crusher", "skullcrusher", "skulls"]) expect(nameKey(w), w).toBe(nameKey("Skull Crusher"));
+    expect(nameKey("DB Skull Crushers")).toBe(nameKey("Dumbbell Skullcrusher"));
   });
 
   it("keeps different exercises apart", () => {

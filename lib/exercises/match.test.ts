@@ -43,6 +43,22 @@ describe("bestMatch: a written name against what the person has logged", () => {
     expect(bestMatch("Hip Thrust", [])).toBeNull();
   });
 
+  it("gym shorthand lands on their history: bench, flat bench, skullcrushers", () => {
+    const history = [c("Barbell Bench Press", 14), c("Dumbbell Bench Press", 3), c("Skull Crusher", 6), c("Incline Bench Press", 4)];
+    for (const w of ["bench", "Bench", "flat bench", "BB bench"]) expect(bestMatch(w, history)?.name, w).toBe("Barbell Bench Press");
+    for (const w of ["skullcrushers", "skull crushers", "skullcrusher", "Skull-Crushers", "skulls"]) expect(bestMatch(w, history)?.name, w).toBe("Skull Crusher");
+    expect(bestMatch("incline bench", history)?.name).toBe("Incline Bench Press");
+    expect(bestMatch("db bench", history)?.name).toBe("Dumbbell Bench Press");
+  });
+
+  it("bench never grabs an incline, decline, close-grip or dumbbell bench", () => {
+    expect(bestMatch("bench", [c("Incline Bench Press", 50), c("Dumbbell Bench Press", 40), c("Close Grip Bench Press", 30), c("Decline Bench Press", 20)])).toBeNull();
+    expect(bestMatch("close grip bench", [c("Barbell Bench Press", 50)])).toBeNull();
+    expect(bestMatch("bench", [c("Bench Dip", 50)])).toBeNull();
+    // With no bench history, the library's Bench Press (the caller's next step).
+    expect(bestMatch("bench", [c("Bench Press", 0), c("Dumbbell Bench Press", 0), c("Barbell Incline Bench Press - Medium Grip", 0)])?.name).toBe("Bench Press");
+  });
+
   it("nameMatch: same name 2, same lift 1, else 0", () => {
     expect(nameMatch("Pull-ups", "Pullup")).toBe(2);
     expect(nameMatch("OHP", "Standing Overhead Press")).toBe(1);

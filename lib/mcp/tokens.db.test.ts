@@ -548,7 +548,7 @@ describe.skipIf(!RUN)("MCP tokens (local database)", () => {
       const r = await call({ title: "Hotel gym", date: "2026-11-25", timezone: NY, exercises: [{ name: "Squat", sets: [{ weight: 150, reps: 3 }, { weight: 150, reps: null }] }] });
       expect(r.outcome).toBe("ok");
       const data = (r as { data: Record<string, unknown> }).data as { workoutLogId: string; date: string; exercises: unknown[]; setsLogged: number; newPRs: unknown[] };
-      expect(data.exercises).toEqual([{ asWritten: "Squat", matched: "Back Squat", exerciseId: squat, how: "your history" }]);
+      expect(data.exercises).toEqual([{ asWritten: "Squat", matched: "Back Squat", exerciseId: squat, how: "your history", sets: [{ weightLb: 150, reps: 3 }] }]);
       // A set with no reps isn't saved (the Quick log rule).
       expect(data.setsLogged).toBe(1);
       expect(data.newPRs).toEqual([{ exercise: "Back Squat", weightLb: 150, previousBestLb: 140 }]);
