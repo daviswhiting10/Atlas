@@ -13,7 +13,7 @@ import { GUEST_EMAIL_DOMAIN } from "@/lib/auth/route-policy";
 import { generateToken, hashToken } from "@/lib/mcp/token";
 import { ianaZone } from "@/lib/athlete/sessions";
 
-/** Active (unrevoked) tokens one user may hold at once. */
+/** Active (unrevoked) personal tokens one user may hold at once. App connections (OAuth) don't count. */
 const MAX_ACTIVE = 10;
 
 const Name = z.object({ name: z.string().trim().min(1, "Give it a name.").max(60, "Keep the name to 60 characters.") });
@@ -37,7 +37,7 @@ export async function createMcpToken(raw: { name: string; timeZone?: string }): 
   const input = Name.safeParse(raw);
   if (!input.success) return { ok: false, error: input.error.issues[0]?.message ?? "Give it a name." };
 
-  const active = await prisma.mcpToken.count({ where: { userId: user.id, revokedAt: null } });
+  const active = await prisma.mcpToken.count({ where: { userId: user.id, revokedAt: null, clientId: null } });
   if (active >= MAX_ACTIVE) return { ok: false, error: `You have ${MAX_ACTIVE} active tokens. Revoke one first.` };
 
   const token = generateToken();
@@ -47,18 +47,23 @@ export async function createMcpToken(raw: { name: string; timeZone?: string }): 
   return { ok: true, id: row.id, token, name: row.name };
 }
 
-export async function listMcpTokens(): Promise<Array<{ id: string; name: string; createdAt: string; lastUsedAt: string | null; revokedAt: string | null }>> {
+/**
+ * Your personal access tokens (revoked ones too, struck through) and your live AI app connections (OAuth: one row per
+ * app you allowed). A connection that was revoked or whose refresh token lapsed is gone for good, so it isn't listed:
+ * an app reconnecting makes a new one.
+ */
+export async function listMcpTokens(): Promise<Array<{ id: string; name: string; app: boolean; createdAt: string; lastUsedAt: string | null; revokedAt: string | null }>> {
   const user = await signedIn();
   if (!user) return [];
   const rows = await prisma.mcpToken.findMany({
-    where: { userId: user.id },
+    where: { userId: user.id, OR: [{ clientId: null }, { revokedAt: null, refreshExpiresAt: { gt: new Date() } }] },
     orderBy: { createdAt: "desc" },
-    select: { id: true, name: true, createdAt: true, lastUsedAt: true, revokedAt: true },
+    select: { id: true, name: true, clientId: true, createdAt: true, lastUsedAt: true, revokedAt: true },
   });
-  return rows.map((r) => ({ id: r.id, name: r.name, createdAt: r.createdAt.toISOString(), lastUsedAt: r.lastUsedAt?.toISOString() ?? null, revokedAt: r.revokedAt?.toISOString() ?? null }));
+  return rows.map((r) => ({ id: r.id, name: r.name, app: r.clientId !== null, createdAt: r.createdAt.toISOString(), lastUsedAt: r.lastUsedAt?.toISOString() ?? null, revokedAt: r.revokedAt?.toISOString() ?? null }));
 }
 
-/** Revoke one of your own tokens. Revoking one already revoked is fine; anyone else's is "not found". */
+/** Revoke one of your own tokens or app connections. Revoking one already revoked is fine; anyone else's is "not found". */
 export async function revokeMcpToken(raw: { id: string }): Promise<{ ok: true } | { ok: false; error: string }> {
   const user = await signedIn();
   if (!user) return { ok: false, error: "Sign in again to revoke a token." };

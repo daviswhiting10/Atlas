@@ -28,6 +28,7 @@ describe("date labels", () => {
     expect(tokenLine({ createdAt: created, lastUsedAt: null, revokedAt: null }, now)).toBe("Not connected yet · created Nov 25");
     expect(tokenLine({ createdAt: created, lastUsedAt: new Date(2026, 10, 27, 8).toISOString(), revokedAt: null }, now)).toBe("Connected, last used 4 h ago");
     expect(tokenLine({ createdAt: created, lastUsedAt: null, revokedAt: new Date(2026, 10, 26, 8).toISOString() }, now)).toBe("Revoked Nov 26");
+    expect(tokenLine({ app: true, createdAt: created, lastUsedAt: null, revokedAt: null }, now)).toBe("Connected Nov 25 · not used yet");
   });
   it("after the first call the row says Connected, last used just now", () => {
     const created = new Date(2026, 10, 27, 11, 50).toISOString();

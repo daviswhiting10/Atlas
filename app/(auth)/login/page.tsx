@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { emailTypo } from "@/lib/email-typos";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { Logo } from "@/components/athlete/Logo";
 import { DemoButton } from "@/components/athlete/guest";
 import { CredentialFields, GoogleButton, inputClass, signInWithPassword } from "@/components/athlete/account";
+import { safeReturnPath } from "@/lib/oauth/policy";
 
 const primary =
   "press flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-dusk-button text-[15px] font-semibold text-dusk-button-text hover:bg-dusk-button/85 disabled:opacity-60";
@@ -18,6 +19,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Where to go once signed in: "/" (each account's own start), or a same-site path the visitor came from, such as an
+  // AI app's consent screen (/login?callbackUrl=/oauth/authorize?…). Read after mount: the page is static.
+  const [next, setNext] = useState("/");
+  useEffect(() => setNext(safeReturnPath(new URLSearchParams(window.location.search).get("callbackUrl")) ?? "/"), []);
 
   async function signInPassword(e: React.FormEvent) {
     e.preventDefault();
@@ -25,7 +30,7 @@ export default function LoginPage() {
     setError(null);
     if (await signInWithPassword(email, password)) {
       // The home page sends each account to its own start: Today for athletes, Inbox for coaches.
-      window.location.assign("/");
+      window.location.assign(next);
       return;
     }
     setError("That email and password don't match an account. Check how your email is spelled. Forgot your password? Reset it below, or ask your coach for a new sign-in link.");
@@ -37,7 +42,7 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
     const { signIn } = await import("next-auth/react");
-    const res = await signIn("email", { email, redirect: false, callbackUrl: "/" });
+    const res = await signIn("email", { email, redirect: false, callbackUrl: next });
     // Unknown addresses are refused server-side; say so rather than promise an email.
     if (res?.error === "LinkLimit") setError("That's a lot of sign-in emails. Please wait a little before asking again, or sign in with your password.");
     else if (res?.error) setError("We couldn't send a link to that address. Links are for existing accounts; to start fresh, create an account below.");
@@ -66,7 +71,7 @@ export default function LoginPage() {
           <h1 className="font-display text-4xl text-ink">Welcome back</h1>
           <p className="mt-2 text-[15px] text-ink-soft">Sign in to pick up where you left off.</p>
 
-          <GoogleButton callbackUrl="/" className="mt-7" />
+          <GoogleButton callbackUrl={next} className="mt-7" />
 
           {mode === "password" ? (
             <form onSubmit={signInPassword} className="mt-3 space-y-3">

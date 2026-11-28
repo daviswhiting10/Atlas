@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
 import { createMcpToken, listMcpTokens, revokeMcpToken } from "@/lib/actions/mcp-tokens";
 import { inputClass } from "@/components/athlete/account";
-import { agoLabel, claudeCodeCommand, tokenLine } from "@/lib/mcp/connect";
+import { agoLabel, claudeCodeCommand, mcpUrl, tokenLine } from "@/lib/mcp/connect";
 import { cn } from "@/lib/utils";
 
 type Token = Awaited<ReturnType<typeof listMcpTokens>>[number];
@@ -68,6 +68,7 @@ export function ConnectAI({ className, collapsible = false }: { className?: stri
   const [confirming, setConfirming] = useState<string | null>(null);
   const [revoking, setRevoking] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [origin, setOrigin] = useState("");
   const shownRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -79,6 +80,7 @@ export function ConnectAI({ className, collapsible = false }: { className?: stri
   useEffect(() => {
     if (open) void load();
   }, [open]);
+  useEffect(() => setOrigin(window.location.origin), []);
   useEffect(() => {
     // Reached at #connect-ai (the ⋯ menu's shortcut): open it (You) and bring it into view (You and Settings). The
     // browser's own jump to the hash runs before this section has drawn, so it doesn't land.
@@ -166,6 +168,17 @@ export function ConnectAI({ className, collapsible = false }: { className?: stri
       <div id="connect-ai-body">
       <p className="mt-1 text-[14px] leading-relaxed text-ink-soft">Let an AI assistant read and log your training. Revoke any time.</p>
 
+      {origin && (
+        <div className="mt-4 space-y-2">
+          <p className="text-sm font-medium text-ink">Add to Claude or ChatGPT</p>
+          <div className="flex gap-2">
+            <code className="flex min-h-12 min-w-0 flex-1 items-center break-all rounded-2xl border border-line bg-dusk-raised px-4 py-2 font-mono text-[13px] text-ink">{mcpUrl(origin)}</code>
+            <CopyButton text={mcpUrl(origin)} label="Copy" className={cn(secondary, "shrink-0")} />
+          </div>
+        </div>
+      )}
+      {!created && <p className="mt-5 text-sm font-medium text-ink">Or make a token</p>}
+
       {created ? (
         <div ref={shownRef} tabIndex={-1} className="mt-4 space-y-3 outline-none" aria-label={`Token for ${created.name}`}>
           <p className="text-[15px] font-semibold text-ink">{created.name}</p>
@@ -183,7 +196,7 @@ export function ConnectAI({ className, collapsible = false }: { className?: stri
           </button>
         </div>
       ) : (
-        <form onSubmit={create} className="mt-4 flex gap-2">
+        <form onSubmit={create} className="mt-2 flex gap-2">
           <label className="min-w-0 flex-1">
             <span className="sr-only">Token name</span>
             <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} placeholder="Claude on my laptop" required maxLength={80} className={inputClass} />
@@ -200,7 +213,7 @@ export function ConnectAI({ className, collapsible = false }: { className?: stri
       )}
 
       {tokens && tokens.length > 0 && (
-        <ul className="mt-4 divide-y divide-line border-t border-line" aria-label="Your tokens">
+        <ul className="mt-4 divide-y divide-line border-t border-line" aria-label="Your tokens and connected apps">
           {tokens.map((t) => (
             <li key={t.id} className="py-3">
               <div className="flex min-h-11 items-center justify-between gap-3">

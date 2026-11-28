@@ -118,7 +118,7 @@ describe.skipIf(!RUN)("MCP tokens (local database)", () => {
       await signIn(P.coach);
       const mine = await listMcpTokens();
       expect(mine.map((t) => t.id)).toContain(made.id);
-      expect(mine[0]).toEqual({ id: expect.any(String), name: expect.any(String), createdAt: expect.stringMatching(/Z$/), lastUsedAt: null, revokedAt: null });
+      expect(mine[0]).toEqual({ id: expect.any(String), name: expect.any(String), app: false, createdAt: expect.stringMatching(/Z$/), lastUsedAt: null, revokedAt: null });
       expect(JSON.stringify(mine)).not.toContain(made.token);
 
       await signIn(P.other);
