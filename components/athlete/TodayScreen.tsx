@@ -9,6 +9,7 @@ import { EmptyStart } from "@/components/athlete/EmptyStart";
 import { NoPlanCard } from "@/components/athlete/NoPlanCard";
 import { todayEmptyState } from "@/lib/athlete/empty-state";
 import { RefreshWhileEmpty } from "@/components/athlete/RefreshWhileEmpty";
+import { SomethingElse } from "@/components/athlete/SomethingElse";
 import { WeekNoteCard } from "@/components/plan/WeekNoteCard";
 import { noteForWeek } from "@/lib/plan/week-notes";
 
@@ -46,6 +47,8 @@ export function TodayScreen({
 }) {
   const next = plan?.nextUp ?? null;
   const empty = todayEmptyState({ hasPlan: !!plan, selfServe: athlete.selfServe, isCoach: athlete.isCoach, isGuest: athlete.isGuest });
+  // The real Today (it has the + Log button) shows two doors: the plan workout, and "Something else". The demo keeps one.
+  const doors = !!log && plan != null && next != null;
   const lighterWeek = plan != null && plan.lighterWeeks && next != null && next.week % BLOCK_WEEKS === 0;
   // This week, at a glance: the plan's workouts for the week, done or not. Shown once one is done (never a row of zeros).
   const week = plan ? plan.workouts.filter((w) => w.week === plan.currentWeek && w.status !== "SKIPPED") : [];
@@ -80,24 +83,29 @@ export function TodayScreen({
       )}
 
       {plan && next && (
-        <section className="rise">
-          <p className={label}>
-            Week {next.week}
-            {lighterWeek ? " · Lighter week" : ""}
-          </p>
-          <h2 className="mt-3 text-[40px] font-semibold leading-none tracking-[-0.04em] text-ink [overflow-wrap:anywhere]">{next.name}</h2>
-          <p className="mt-3 text-[15px] text-ink-mute">
-            {next.exercises.length} exercises · {next.estMinutes} min
-          </p>
-          <Link href={`${base}/workouts/${next.id}`} prefetch className="press mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-dusk-button text-[15px] font-semibold text-dusk-button-text hover:bg-dusk-button/90 sm:max-w-sm">
-            Start
-          </Link>
-          {prompt && <div className="mt-3">{prompt}</div>}
-          <Link href={`${base}/workouts/new`} className="press mt-1 flex min-h-11 w-full items-center justify-center text-[15px] text-ink-soft hover:text-ink sm:max-w-sm">
-            Log another workout
-          </Link>
+        <div className={doors ? "space-y-5" : undefined}>
+          <section className={doors ? "rise rounded-2xl border border-line p-4" : "rise"}>
+            <p className={label}>
+              Week {next.week}
+              {lighterWeek ? " · Lighter week" : ""}
+            </p>
+            <h2 className="mt-3 text-[40px] font-semibold leading-none tracking-[-0.04em] text-ink [overflow-wrap:anywhere]">{next.name}</h2>
+            <p className="mt-3 text-[15px] text-ink-mute">
+              {next.exercises.length} exercises · {next.estMinutes} min
+            </p>
+            <Link href={`${base}/workouts/${next.id}`} prefetch className="press mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-dusk-button text-[15px] font-semibold text-dusk-button-text hover:bg-dusk-button/90 sm:max-w-sm">
+              Start
+            </Link>
+            {!doors && prompt && <div className="mt-3">{prompt}</div>}
+            {!doors && (
+              <Link href={`${base}/workouts/new`} className="press mt-1 flex min-h-11 w-full items-center justify-center text-[15px] text-ink-soft hover:text-ink sm:max-w-sm">
+                Log another workout
+              </Link>
+            )}
+          </section>
+          {doors && <SomethingElse prompt={prompt} />}
           {weekNote && <WeekNoteCard note={weekNote} className="mt-4 sm:max-w-sm" />}
-        </section>
+        </div>
       )}
 
       {plan && !next && (

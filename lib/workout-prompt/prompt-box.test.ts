@@ -24,11 +24,13 @@ describe("the Edit handoff to QuickLog", () => {
 });
 
 describe("the Today prompt box", () => {
-  it("sits between Start and Log another workout, and not for the demo or a guest", () => {
+  it("sits under the Something else chips on the real Today (between Start and Log another workout in the demo layout), and not for the demo or a guest", () => {
     const t = r("components/athlete/TodayScreen.tsx");
-    expect(t.indexOf("/workouts/${next.id}")).toBeLessThan(t.indexOf("{prompt && "));
-    const at = t.indexOf("{prompt && ");
-    // The link text right after the box is "Log another workout" (nothing else sits between them).
+    expect(t).toContain("{doors && <SomethingElse prompt={prompt} />}");
+    expect(r("components/athlete/SomethingElse.tsx")).toContain("{prompt && ");
+    // The single-door layout keeps the old order: Start, the box, then "Log another workout".
+    const at = t.indexOf("{!doors && prompt &&");
+    expect(t.indexOf("/workouts/${next.id}")).toBeLessThan(at);
     expect(t.slice(at, at + 400)).toContain("Log another workout");
     expect(r("app/(client)/today/page.tsx")).toContain("athlete.isDemo || athlete.isGuest ? undefined : <TodayPrompt />");
   });
