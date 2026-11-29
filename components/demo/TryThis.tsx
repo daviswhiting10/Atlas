@@ -65,7 +65,8 @@ const row = "press flex min-h-11 w-full items-center gap-3 rounded-xl px-2 text-
 /** One compact card at the top of every /demo page: five things to try, each a tap target of 44px or more. */
 export function TryThis({ className }: { className?: string }) {
   const t = useTryThis();
-  const { pending, start, busy, dismissBusy } = useGuestSignIn();
+  // "See the coach view" lands on the coach's own home, not on Today.
+  const { pending, start, busy, dismissBusy } = useGuestSignIn({ next: "/dashboard" });
   const inGuest = useInGuestSession();
   if (!t || !t.ready || t.state.dismissed) return null;
   const { state } = t;

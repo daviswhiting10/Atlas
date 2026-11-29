@@ -75,3 +75,12 @@ describe("the card", () => {
     expect(c).not.toContain("fixed inset");
   });
 });
+
+describe("See the coach view lands on the coach's home", () => {
+  it("the strip asks for /dashboard; DemoButton and the rest keep Today as the default", () => {
+    expect(readFileSync(new URL("../../components/demo/TryThis.tsx", import.meta.url), "utf8")).toContain('useGuestSignIn({ next: "/dashboard" })');
+    const g = readFileSync(new URL("../../components/athlete/guest.tsx", import.meta.url), "utf8");
+    expect(g).toContain('opts.next ?? "/today"');
+    expect(g).toContain("window.location.assign(next)");
+  });
+});
