@@ -333,8 +333,9 @@ export function demoLoggerData(id: string): LoggerData | null {
         history,
         sets: Array.from({ length: sets }, (_, i) => ({
           setNumber: i + 1,
-          weight: done[i]?.weight ?? (w.name === "Upper A" && e.slug === "bench" && i === 3 ? 185 : e.weight(w.week)),
-          reps: done[i]?.reps ?? null,
+          weight: done[i]?.weight ?? (w.week === CURRENT_WEEK && w.name === "Upper A" && e.slug === "bench" && i === 3 ? 185 : e.weight(w.week)),
+          // Not yet logged: the top of the rep range is already in the box, so the first tap on the check logs the set.
+          reps: done[i]?.reps ?? e.reps[1],
           done: i < done.length,
           setLogId: i < done.length ? `demo-set-${e.slug}-${i + 1}` : null,
         })),
