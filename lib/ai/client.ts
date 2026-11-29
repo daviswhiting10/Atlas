@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { prisma } from "@/lib/db/client";
 import { firstText, noThinking } from "./blocks";
+import { assertAICap } from "@/lib/coach/self-serve-limits";
 
 let _client: Anthropic | null = null;
 
@@ -56,6 +57,25 @@ function estimateCostCents(
   );
 }
 
+/** One UsageLog row per call (what the self-serve AI cap counts). Fire-and-forget: a DB hiccup must never fail an AI generation. */
+function logUsage(u: { workspaceId?: string; userId?: string; feature?: string; model: string; usage: { input_tokens: number; output_tokens: number }; latencyMs: number }) {
+  if (!u.workspaceId) return;
+  prisma.usageLog
+    .create({
+      data: {
+        workspaceId: u.workspaceId,
+        feature: u.feature ?? "unknown",
+        model: u.model,
+        inputTokens: u.usage.input_tokens,
+        outputTokens: u.usage.output_tokens,
+        costCents: estimateCostCents(u.model, u.usage.input_tokens, u.usage.output_tokens),
+        latencyMs: u.latencyMs,
+        userId: u.userId ?? null,
+      },
+    })
+    .catch((err: unknown) => console.error("[UsageLog] Write failed:", err));
+}
+
 export async function callAI({
   system,
   user,
@@ -65,6 +85,7 @@ export async function callAI({
   workspaceId,
   userId,
 }: CallAIParams): Promise<CallAIResult> {
+  await assertAICap(workspaceId, userId); // self-serve coaches only; throws AICapError
   const start = Date.now();
 
   const response = await getClient().messages.create({
@@ -82,27 +103,7 @@ export async function callAI({
     `[AI] model=${model} in=${response.usage.input_tokens} out=${response.usage.output_tokens} latency=${latencyMs}ms`
   );
 
-  // Fire-and-forget — a DB hiccup must never fail an AI generation
-  if (workspaceId) {
-    prisma.usageLog
-      .create({
-        data: {
-          workspaceId,
-          feature: feature ?? "unknown",
-          model,
-          inputTokens: response.usage.input_tokens,
-          outputTokens: response.usage.output_tokens,
-          costCents: estimateCostCents(
-            model,
-            response.usage.input_tokens,
-            response.usage.output_tokens
-          ),
-          latencyMs,
-          userId: userId ?? null,
-        },
-      })
-      .catch((err: unknown) => console.error("[UsageLog] Write failed:", err));
-  }
+  logUsage({ workspaceId, userId, feature, model, usage: response.usage, latencyMs });
 
   return {
     content,
@@ -143,6 +144,7 @@ export async function callAIVision({
   workspaceId,
   userId,
 }: CallAIVisionParams): Promise<CallAIResult> {
+  await assertAICap(workspaceId, userId);
   const start = Date.now();
 
   // Build content blocks: for each image emit [image_block, label_text], then
@@ -175,26 +177,7 @@ export async function callAIVision({
     `[AI:vision] model=${model} in=${response.usage.input_tokens} out=${response.usage.output_tokens} latency=${latencyMs}ms`
   );
 
-  if (workspaceId) {
-    prisma.usageLog
-      .create({
-        data: {
-          workspaceId,
-          feature: feature ?? "unknown",
-          model,
-          inputTokens: response.usage.input_tokens,
-          outputTokens: response.usage.output_tokens,
-          costCents: estimateCostCents(
-            model,
-            response.usage.input_tokens,
-            response.usage.output_tokens
-          ),
-          latencyMs,
-          userId: userId ?? null,
-        },
-      })
-      .catch((err: unknown) => console.error("[UsageLog] Write failed:", err));
-  }
+  logUsage({ workspaceId, userId, feature, model, usage: response.usage, latencyMs });
 
   return {
     content: text,
@@ -210,7 +193,12 @@ export async function* callAIStream({
   user,
   model = MODELS.sonnet,
   maxTokens = 8192,
+  feature,
+  workspaceId,
+  userId,
 }: CallAIParams): AsyncGenerator<string> {
+  await assertAICap(workspaceId, userId);
+  const start = Date.now();
   const stream = getClient().messages.stream({
     model,
     max_tokens: maxTokens,
@@ -227,4 +215,6 @@ export async function* callAIStream({
       yield event.delta.text;
     }
   }
+  const final = await stream.finalMessage();
+  logUsage({ workspaceId, userId, feature, model, usage: final.usage, latencyMs: Date.now() - start });
 }

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db/client";
 import { getClient } from "@/lib/db/clients";
 import { getTrainer } from "@/lib/db/trainer";
 import { callAI, MODELS } from "@/lib/ai/client";
+import { AICapError } from "@/lib/coach/self-serve-rules";
 import { loadMethodology } from "@/lib/ai/methodology-loader";
 import { buildProgramPrompt } from "@/lib/ai/prompts/program";
 import { displayName } from "@/lib/plan/catalog";
@@ -141,6 +142,8 @@ export const generateProgram = clientTool({
       feature: "program-generate",
       workspaceId: caller.workspaceId,
       userId: caller.userId,
+    }).catch((err: unknown) => {
+      throw err instanceof AICapError ? rateLimited(err.message) : err;
     });
 
     return {

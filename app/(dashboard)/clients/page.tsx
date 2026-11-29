@@ -28,7 +28,9 @@ import { MoreHorizontal, Plus, Search, Upload, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { lastLogged } from "@/lib/coach/last-logged";
+import { ROOM_HEADER, clientCountLine, readRoom } from "@/lib/coach/self-serve-rules";
 import { SwipeRow } from "@/components/coach/SwipeRow";
+import { Problem } from "@/components/auth/problem";
 import { DeleteClientSheet, type DeletePreview } from "@/components/coach/DeleteClientSheet";
 
 type Client = {
@@ -69,6 +71,8 @@ export default function ClientsPage() {
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<(DeletePreview & { id: string }) | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  // A refusal (e.g. "3 of 3 clients") shows in the form itself, not as a toast that can sit under "Client added" ones.
+  const [addError, setAddError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const phase = useContentFade(loading);
 
@@ -80,9 +84,12 @@ export default function ClientsPage() {
     status: "PROSPECT",
   });
 
+  // A self-serve coach's "N of 3" (lib/coach/self-serve-rules.ts); null for everyone else.
+  const [room, setRoom] = useState<{ used: number; limit: number } | null>(null);
+
   useEffect(() => {
     fetch("/api/clients")
-      .then((r) => r.json())
+      .then((r) => (setRoom(readRoom(r.headers.get(ROOM_HEADER))), r.json()))
       .then((data) => setClients(Array.isArray(data) ? data : []))
       .finally(() => setLoading(false));
   }, []);
@@ -125,6 +132,7 @@ export default function ClientsPage() {
   const firstTry = useRef<number | null>(null);
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
+    setAddError(null);
     let newClient;
     try {
       if (firstTry.current != null) {
@@ -138,7 +146,8 @@ export default function ClientsPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(form),
         });
-        if (!res.ok) { firstTry.current = null; const err = await res.json().catch(() => ({})); toast.error(`Failed to create client (${res.status}): ${err?.error ?? "unknown"}`); return; }
+        if (!res.ok) { firstTry.current = null; const err = await res.json().catch(() => ({})); setAddError(typeof err?.error === "string" ? err.error : `Failed to create client (${res.status})`); return; }
+        setRoom(readRoom(res.headers.get(ROOM_HEADER)));
         newClient = await res.json();
       }
     } catch {
@@ -163,10 +172,11 @@ export default function ClientsPage() {
           <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-ink-soft">
             {/* "Active" as the dashboard counts it (lib/coach/dashboard-data.ts): everyone but churned. */}
             {clients.length} total · {clients.filter((c) => c.status !== "CHURNED").length} active
+            {room && <> · {clientCountLine(room.used, room.limit)}</>}
           </p>
         </div>
         <div className="flex items-center gap-2">
-        <Dialog open={dialogOpen} onOpenChange={(o) => { setDialogOpen(o); if (!o) firstTry.current = null; }}>
+        <Dialog open={dialogOpen} onOpenChange={(o) => { setDialogOpen(o); setAddError(null); if (!o) firstTry.current = null; }}>
           <DialogTrigger>
             <span className={buttonVariants()}>
               <Plus className="w-4 h-4 mr-1.5" />
@@ -239,6 +249,7 @@ export default function ClientsPage() {
                   </Select>
                 </div>
               </div>
+              <Problem text={addError} />
               <div className="flex items-center justify-between gap-2 pt-2">
                 {/* Import is a second way to add clients: it lives here, not as its own button above the list. */}
                 <Link href="/clients/import" className="press inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink-soft hover:text-ink">
