@@ -6,10 +6,11 @@ import { Loader2 } from "lucide-react";
 import { createCoachAccount } from "@/lib/actions/account";
 import { Problem } from "@/components/auth/problem";
 import { BuildingOverlay, browserZone } from "./guest";
-import { CredentialFields, signInWithPassword } from "./account";
+import { CredentialFields, inputClass, signInWithPassword } from "./account";
 
-/** "I coach people": an email and a password, then the dashboard with a sample client. */
+/** "I coach people": a first name, an email and a password, then the dashboard with a sample client. */
 export function CoachSignup() {
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [creating, setCreating] = useState(false);
@@ -20,7 +21,7 @@ export function CoachSignup() {
     setError(null);
     setWeak(false);
     setCreating(true);
-    const res = await createCoachAccount({ email, password, allowWeak, timeZone: browserZone() }).catch(() => ({ ok: false as const, error: "Couldn't create your account. Please try again." }));
+    const res = await createCoachAccount({ name, email, password, allowWeak, timeZone: browserZone() }).catch(() => ({ ok: false as const, error: "Couldn't create your account. Please try again." }));
     if (!res.ok) {
       setError(res.error);
       setWeak("weak" in res && res.weak === true);
@@ -41,6 +42,10 @@ export function CoachSignup() {
         }}
         className="mt-7 space-y-3"
       >
+        <label className="block">
+          <span className="sr-only">First name</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="First name" required maxLength={40} autoComplete="given-name" className={inputClass} />
+        </label>
         <CredentialFields email={email} password={password} onEmail={setEmail} onPassword={(v) => { setPassword(v); setWeak(false); }} newPassword />
         <Problem text={error} weak={weak} onUseAnyway={() => void signUp(true)} busy={creating} />
         <button

@@ -29,9 +29,9 @@ export async function assertSignupCapacity(ip: string, now = new Date()): Promis
  * yet), a TrainerProfile and the marker row, all or nothing; then the sample client Thomas got. Rate limits and the
  * email/password checks are the caller's (lib/actions/coach-signup.ts).
  */
-export async function createSelfServeCoach(input: { email: string; passwordHash: string; timeZone?: string | null; now?: Date }): Promise<{ userId: string; workspaceId: string; sampleClientId: string | null }> {
+export async function createSelfServeCoach(input: { name: string; email: string; passwordHash: string; timeZone?: string | null; now?: Date }): Promise<{ userId: string; workspaceId: string; sampleClientId: string | null }> {
   const email = input.email.trim().toLowerCase();
-  const name = email.split("@")[0].slice(0, 40) || "Coach";
+  const name = input.name.trim().slice(0, 40);
   const made = await prisma.$transaction(async (tx) => {
     const workspace = await tx.workspace.create({ data: { name: `${name} — coach` }, select: { id: true } });
     const user = await tx.user.create({

@@ -82,17 +82,17 @@ export async function createAccount(raw: { name: string; email: string; password
   }
 }
 
-const NewCoach = z.object({ email: Email, password: Password });
+const NewCoach = z.object({ name: NewAccount.shape.name, email: Email, password: Password });
 
 /**
- * Sign up as a coach ("I coach people" on /start): email and password only, no email check (email can't be
+ * Sign up as a coach ("I coach people" on /start): first name, email and password, no email check (email can't be
  * delivered yet). Their own workspace, a TrainerProfile and the sample client (lib/coach/self-serve.ts); the browser
  * then signs in through the "password" provider and lands on /dashboard. 3 an hour per connection.
  */
-export async function createCoachAccount(raw: { email: string; password: string; allowWeak?: boolean; timeZone?: string }): Promise<AccountResult> {
+export async function createCoachAccount(raw: { name: string; email: string; password: string; allowWeak?: boolean; timeZone?: string }): Promise<AccountResult> {
   const parsed = NewCoach.safeParse(raw);
   if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
-  const { email, password } = parsed.data;
+  const { name, email, password } = parsed.data;
   const refused = checkPassword(password, raw.allowWeak);
   if (refused) return refused;
   if (isGuestEmail(email)) return { ok: false, error: "Use your own email address." };
@@ -105,7 +105,7 @@ export async function createCoachAccount(raw: { email: string; password: string;
     throw err;
   }
   try {
-    await createSelfServeCoach({ email, passwordHash: await hashPassword(password), timeZone: ianaZone(raw.timeZone) });
+    await createSelfServeCoach({ name, email, passwordHash: await hashPassword(password), timeZone: ianaZone(raw.timeZone) });
     return { ok: true };
   } catch (err) {
     if (isUniqueViolation(err)) return { ok: false, error: TAKEN };

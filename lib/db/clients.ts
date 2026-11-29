@@ -1,5 +1,5 @@
 import { prisma } from "./client";
-import { assertRoomForClient } from "@/lib/coach/self-serve-limits";
+import { assertRoomForClient, assertRoomForStatus } from "@/lib/coach/self-serve-limits";
 import { weekCount } from "@/lib/coach/week";
 import { ROSTER } from "./roster";
 
@@ -104,6 +104,8 @@ export async function updateClient(
     reachOutDate: Date | null;
   }>
 ) {
+  // A churned client made active again counts again: same limit as adding one. Throws ClientLimitError.
+  await assertRoomForStatus(id, workspaceId, data.status);
   // updateMany to enforce workspaceId scoping on the write path too
   return prisma.clientProfile.updateMany({
     where: { id, workspaceId, deletedAt: null },

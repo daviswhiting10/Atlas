@@ -16,6 +16,7 @@ describe.skipIf(!RUN)("self-serve coaches", () => {
   let limits: typeof import("./self-serve-limits");
   let rules: typeof import("./self-serve-rules");
   let createClient: typeof import("@/lib/db/clients").createClient;
+  let updateClient: typeof import("@/lib/db/clients").updateClient;
   const tag = `ss${Date.now().toString(36)}`; // its own prefix: the cleanup renames every login starting with it
   const email = `${tag}-coach@self-serve-test.invalid`;
   const workspaces: string[] = [];
@@ -27,8 +28,8 @@ describe.skipIf(!RUN)("self-serve coaches", () => {
     self = await import("./self-serve");
     limits = await import("./self-serve-limits");
     rules = await import("./self-serve-rules");
-    ({ createClient } = await import("@/lib/db/clients"));
-    coach = await self.createSelfServeCoach({ email: email.toUpperCase(), passwordHash: "not-a-real-hash" });
+    ({ createClient, updateClient } = await import("@/lib/db/clients"));
+    coach = await self.createSelfServeCoach({ name: "  Sam  ", email: email.toUpperCase(), passwordHash: "not-a-real-hash" });
     workspaces.push(coach.workspaceId);
   }, 120_000);
 
@@ -43,8 +44,8 @@ describe.skipIf(!RUN)("self-serve coaches", () => {
   }, 60_000);
 
   it("signs up a TRAINER with their own workspace, a TrainerProfile and the marker", async () => {
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: coach.userId }, select: { email: true, role: true, workspaceId: true, passwordHash: true, trainerProfile: { select: { id: true } } } });
-    expect(user).toMatchObject({ email, role: "TRAINER", workspaceId: coach.workspaceId, passwordHash: "not-a-real-hash" });
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: coach.userId }, select: { name: true, email: true, role: true, workspaceId: true, passwordHash: true, trainerProfile: { select: { id: true } } } });
+    expect(user).toMatchObject({ name: "Sam", email, role: "TRAINER", workspaceId: coach.workspaceId, passwordHash: "not-a-real-hash" });
     expect(user.trainerProfile).not.toBeNull();
     expect(await prisma.user.count({ where: { workspaceId: coach.workspaceId } })).toBe(1);
     expect(await limits.selfServeMark(coach.workspaceId)).toEqual({ sampleClientId: coach.sampleClientId });
@@ -66,12 +67,31 @@ describe.skipIf(!RUN)("self-serve coaches", () => {
     expect(await prisma.clientProfile.count({ where: { workspaceId: coach.workspaceId, fullName: "Client 4" } })).toBe(0);
   });
 
+  it("churn one, add one, then refuses making the churned one active again; the sample client is never limited", async () => {
+    const first = await prisma.clientProfile.findFirstOrThrow({ where: { workspaceId: coach.workspaceId, fullName: "Client 1" }, select: { id: true } });
+    await updateClient(first.id, coach.workspaceId, { status: "CHURNED" });
+    expect(await limits.clientRoom(coach.workspaceId)).toEqual({ used: 2, limit: 3 });
+    await createClient(coach.workspaceId, { fullName: "Client 5", status: "ACTIVE" });
+    for (const status of ["ACTIVE", "AT_RISK", "PROSPECT"] as const) {
+      await expect(updateClient(first.id, coach.workspaceId, { status })).rejects.toThrow("3 of 3 clients. That's the limit for now.");
+    }
+    expect((await prisma.clientProfile.findUniqueOrThrow({ where: { id: first.id }, select: { status: true } })).status).toBe("CHURNED");
+    // Other edits to the churned client, and to the sample client's status, still go through.
+    await expect(updateClient(first.id, coach.workspaceId, { phone: "555" })).resolves.toMatchObject({ count: 1 });
+    await updateClient(coach.sampleClientId!, coach.workspaceId, { status: "CHURNED" });
+    await expect(updateClient(coach.sampleClientId!, coach.workspaceId, { status: "ACTIVE" })).resolves.toMatchObject({ count: 1 });
+  });
+
   it("caps the account's AI calls a day; a coach made any other way has neither limit", async () => {
     const other = await prisma.workspace.create({ data: { name: "self-serve test: hand-made coach" }, select: { id: true } });
     workspaces.push(other.id);
     const hand = await prisma.user.create({ data: { email: `${tag}-hand@self-serve-test.invalid`, role: "TRAINER", workspaceId: other.id }, select: { id: true } });
     for (let i = 1; i <= 4; i++) await createClient(other.id, { fullName: `Hand ${i}` });
     expect(await limits.clientRoom(other.id)).toBeNull();
+    const hand1 = await prisma.clientProfile.findFirstOrThrow({ where: { workspaceId: other.id, fullName: "Hand 1" }, select: { id: true } });
+    await updateClient(hand1.id, other.id, { status: "CHURNED" });
+    await createClient(other.id, { fullName: "Hand 5" });
+    await expect(updateClient(hand1.id, other.id, { status: "ACTIVE" })).resolves.toMatchObject({ count: 1 });
 
     const prev = process.env.ATLAS_AI_DAILY_CAP;
     process.env.ATLAS_AI_DAILY_CAP = "1";

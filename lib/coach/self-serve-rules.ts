@@ -33,7 +33,7 @@ export function readRoom(value: string | null): { used: number; limit: number } 
 /** May one more client be added? */
 export const roomForClient = (used: number, limit: number = SELF_SERVE.freeClients) => used < limit;
 
-/** Shown when Add Client (or an import, or a new client from intake) is refused. */
+/** Shown when Add Client (or an import, a new client from intake, or a churned client made active again) is refused. */
 export const clientLimitMessage = (limit: number = SELF_SERVE.freeClients) => `${clientCountLine(limit, limit)}. That's the limit for now.`;
 
 /** The day's AI cap: the env override when it is a whole number of 0 or more, otherwise the default. */

@@ -42,6 +42,21 @@ export async function assertRoomForClient(workspaceId: string, db: Pick<typeof p
 }
 
 /**
+ * Throws ClientLimitError when this status change would make a churned client count again (Churned → Active, At risk
+ * or Prospect) and a self-serve workspace already has its free clients. The sample client never counts.
+ */
+export async function assertRoomForStatus(clientId: string, workspaceId: string, status: string | undefined): Promise<void> {
+  if (status === undefined || status === "CHURNED") return;
+  const mark = await selfServeMark(workspaceId);
+  if (!mark) return;
+  // Only a churned client on the roster (not the sample) starts counting again.
+  const churned = await prisma.clientProfile.count({ where: { ...countedClients(workspaceId, mark.sampleClientId), id: clientId, status: "CHURNED" } });
+  if (churned === 0) return;
+  const used = await prisma.clientProfile.count({ where: countedClients(workspaceId, mark.sampleClientId) });
+  if (!roomForClient(used, SELF_SERVE.freeClients)) throw new ClientLimitError(SELF_SERVE.freeClients);
+}
+
+/**
  * Throws AICapError when this account, in a self-serve workspace, has made the day's AI calls (rolling 24 hours,
  * counted from UsageLog, which every AI call writes). Other workspaces are never counted. Called by lib/ai/client.ts
  * before every call, so it covers every AI route at once.
