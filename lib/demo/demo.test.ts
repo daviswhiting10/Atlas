@@ -47,10 +47,28 @@ describe("the sample athlete", () => {
     const s = await import("./sample");
     const l = s.demoLoggerData(s.DEMO_PLAN.nextUp!.id)!;
     const bench = l.exercises[0];
-    expect(bench.sets.map((x) => [x.weight, x.reps, x.done])).toEqual([[175, 8, true], [175, 8, true], [180, 7, true], [185, null, false]]);
+    expect(bench.sets.map((x) => [x.weight, x.reps, x.done])).toEqual([[175, 8, true], [175, 8, true], [180, 7, true], [185, 8, false]]);
     expect(l.exercises[1].sets.every((x) => x.done)).toBe(true);
     expect(l.exercises.slice(2).every((e) => e.sets.every((x) => !x.done))).toBe(true);
     expect(l.exercises.reduce((n, e) => n + e.sets.length, 0)).toBe(20);
+  });
+
+  it("every set that isn't logged yet has its reps (top of the range) and weight filled in, in every demo workout", async () => {
+    const s = await import("./sample");
+    const ids = s.DEMO_PLAN.workouts.map((x) => x.id);
+    let checked = 0;
+    for (const id of ids) {
+      const l = s.demoLoggerData(id);
+      if (!l) continue;
+      for (const e of l.exercises) {
+        for (const set of e.sets.filter((x) => !x.done)) {
+          expect(set.reps).toBe(e.repMax);
+          if (e.loaded) expect(set.weight).toBe(e.target.weight);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
   });
 });
 
