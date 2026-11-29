@@ -5,6 +5,7 @@
  * (lib/programs/sheet-plan reads it). Nothing is saved here.
  */
 import { callAI, callAIVision, MODELS, type ImageInput } from "@/lib/ai/client";
+import { AICapError } from "@/lib/coach/self-serve-rules";
 import { buildProgramPagesPrompt, buildProgramSheetPrompt } from "@/lib/ai/prompts/program-import";
 import { MAX_UPLOAD_BYTES, tooBigMessage } from "@/lib/programs/upload-limits";
 import { MAX_PDF_PAGES, PdfError, isPdf, pdfToImages } from "./pdf-pages";
@@ -100,6 +101,7 @@ async function ask(call: () => Promise<{ content: string }>): Promise<string> {
   try {
     return (await call()).content;
   } catch (err) {
+    if (err instanceof AICapError) throw new PlanFileError(err.message, err.status);
     console.error("[read-plan-file] read failed:", err);
     throw new PlanFileError("Couldn't read the plan right now. Please try again.", 502);
   }

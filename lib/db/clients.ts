@@ -1,4 +1,5 @@
 import { prisma } from "./client";
+import { assertRoomForClient } from "@/lib/coach/self-serve-limits";
 import { weekCount } from "@/lib/coach/week";
 import { ROSTER } from "./roster";
 
@@ -82,6 +83,8 @@ export async function createClient(
   /** A transaction, when the caller writes more than the client (the CSV import). */
   db: Pick<typeof prisma, "clientProfile"> = prisma
 ) {
+  // A self-serve coach's free clients (lib/coach/self-serve-limits.ts); no limit for anyone else. Throws ClientLimitError.
+  await assertRoomForClient(workspaceId, db);
   // The workspace comes from the caller's session, never from the request.
   return db.clientProfile.create({ data: { ...data, workspaceId } });
 }

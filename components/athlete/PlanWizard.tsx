@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowLeft, ArrowRight, Check, Clock, Dumbbell, Flame, HeartPulse, Home, Loader2, PersonStanding, Repeat, Sparkles, Warehouse } from "lucide-react";
 import { GOAL_PICKS, applyPick, isPicked, type GoalPick } from "@/lib/plan/goal-picks";
@@ -383,6 +384,14 @@ export function PlanWizard({
               )}
             </button>
           </div>
+          {mode === "signup" && step === 0 && (
+            <p className="mt-4 text-center text-[13px] text-ink-mute">
+              Coaching clients?{" "}
+              <Link href="/start/coach" className="font-semibold text-signal underline-offset-4 hover:underline">
+                I coach people
+              </Link>
+            </p>
+          )}
           {mode === "signup" && last && (
             <p className="mt-4 text-center text-[13px] text-ink-mute">
               Just looking?{" "}

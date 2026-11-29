@@ -6,6 +6,7 @@ import { TZ_COOKIE } from "@/lib/athlete/data";
 import { safeTimeZone } from "@/lib/athlete/sessions";
 import { loadDashboard } from "@/lib/coach/dashboard-data";
 import { DashboardView } from "./DashboardView";
+import { clientRoom } from "@/lib/coach/self-serve-limits";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -14,6 +15,6 @@ export default async function DashboardPage() {
   const session = await auth();
   const workspaceId = session?.user?.workspaceId;
   if (!workspaceId) redirect("/login");
-  const { rows } = await loadDashboard(workspaceId, safeTimeZone(cookies().get(TZ_COOKIE)?.value));
-  return <DashboardView rows={rows} />;
+  const [{ rows }, room] = await Promise.all([loadDashboard(workspaceId, safeTimeZone(cookies().get(TZ_COOKIE)?.value)), clientRoom(workspaceId)]);
+  return <DashboardView rows={rows} room={room} />;
 }

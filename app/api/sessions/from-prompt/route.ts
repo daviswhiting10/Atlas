@@ -5,6 +5,7 @@ import { athleteIdentity } from "@/lib/athlete/identity";
 import { isGuestEmail } from "@/lib/guest-rules";
 import { PROMPT_MAX, parseWorkoutPrompt } from "@/lib/workout-prompt/parse";
 import type { ParseResult } from "@/lib/workout-prompt/types";
+import { AICapError } from "@/lib/coach/self-serve-rules";
 
 const Body = z.object({ prompt: z.string().max(PROMPT_MAX * 2), timezone: z.string().max(64).optional() });
 
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
     const result = await parseWorkoutPrompt(body.data.prompt, { id: identity.clientId, workspaceId: identity.workspaceId }, user.id);
     return NextResponse.json<ParseResult>(result, { status: result.ok ? 200 : 422 });
   } catch (err) {
+    if (err instanceof AICapError) return NextResponse.json<ParseResult>({ ok: false, error: err.message }, { status: err.status });
     console.error("[from-prompt]", err instanceof Error ? err.message : err);
     return NextResponse.json<ParseResult>({ ok: false, error: "That didn't go through. Try again, or use Log another workout." }, { status: 502 });
   }

@@ -2,6 +2,15 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withWorkspace } from "@/lib/api/middleware";
 import { getClients, createClient } from "@/lib/db/clients";
+import { clientRoom } from "@/lib/coach/self-serve-limits";
+import { ROOM_HEADER, roomHeader } from "@/lib/coach/self-serve-rules";
+
+/** A self-serve coach's "N of 3" rides along as a header, so the roster can show it without a second request. */
+async function withRoom(res: NextResponse, workspaceId: string): Promise<NextResponse> {
+  const room = await clientRoom(workspaceId);
+  if (room) res.headers.set(ROOM_HEADER, roomHeader(room));
+  return res;
+}
 
 const CreateClientSchema = z.object({
   fullName: z.string().min(1),
@@ -13,7 +22,7 @@ const CreateClientSchema = z.object({
 
 export const GET = withWorkspace(async (_req, { workspaceId }) => {
   const clients = await getClients(workspaceId);
-  return NextResponse.json(clients);
+  return withRoom(NextResponse.json(clients), workspaceId);
 });
 
 export const POST = withWorkspace(async (req, { workspaceId }) => {
@@ -26,8 +35,5 @@ export const POST = withWorkspace(async (req, { workspaceId }) => {
     ...parsed.data,
     email: parsed.data.email || undefined,
   });
-  return NextResponse.json(
-    { ...client, _count: { sessionNotes: 0, programAssignments: 0 } },
-    { status: 201 }
-  );
+  return withRoom(NextResponse.json({ ...client, _count: { sessionNotes: 0, programAssignments: 0 } }, { status: 201 }), workspaceId);
 });

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db/client";
 import { ROSTER } from "@/lib/db/roster";
 import { assignProgram } from "@/lib/db/programs";
 import { createClient } from "@/lib/db/clients";
+import { ClientLimitError } from "@/lib/coach/self-serve-rules";
 import { CATEGORIES } from "@/lib/programs/categories";
 import { INTAKE_NOTE_SOURCE } from "@/lib/clients/intake-source";
 
@@ -72,6 +73,7 @@ export async function saveIntake(raw: z.input<typeof Input>): Promise<IntakeResu
     revalidatePath("/log");
     return { ok: true, clientId: id };
   } catch (err) {
+    if (err instanceof ClientLimitError) return { ok: false, error: err.message };
     console.error("[intake]", err);
     return { ok: false, error: "Couldn't save the intake. Please try again." };
   }

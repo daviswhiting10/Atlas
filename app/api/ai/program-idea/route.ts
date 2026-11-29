@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { withWorkspace } from "@/lib/api/middleware";
 import { callAIStream, MODELS } from "@/lib/ai/client";
+import { assertAICap } from "@/lib/coach/self-serve-limits";
 
 const Schema = z.object({
   description: z.string().min(10).max(4000),
@@ -74,15 +75,16 @@ export const POST = withWorkspace(async (req, { workspaceId, userId }) => {
     });
   }
 
-  // Suppress unused var warning — workspaceId/userId used for future UsageLog wiring
-  void workspaceId;
-  void userId;
-
+  // Checked before the stream opens, so a refusal is a plain 429 (withWorkspace), not a broken stream.
+  await assertAICap(workspaceId, userId);
   const stream = callAIStream({
     system: SYSTEM_PROMPT,
     user: parsed.data.description,
     model: MODELS.sonnet,
     maxTokens: 4096,
+    feature: "program-idea",
+    workspaceId,
+    userId,
   });
 
   const encoder = new TextEncoder();

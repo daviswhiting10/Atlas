@@ -19,6 +19,8 @@ export const ATHLETE_IMPORT_PATH = "/api/athlete/plan-import";
 /** "What did you do?" on Today: the words read into a workout to confirm (an AI call, so not for guests). */
 export const PROMPT_LOG_PATH = "/api/sessions/from-prompt";
 export const SET_PASSWORD_PATH = "/set-password";
+/** "I coach people": the self-serve coach sign-up. Public (under /start); a signed-in visitor goes home. */
+export const COACH_START_PATH = "/start/coach";
 
 /** Guest and demo logins: a made-up address on this domain, no email, no password. */
 export const GUEST_EMAIL_DOMAIN = "guest.atlas.app";
@@ -71,7 +73,7 @@ export function decide(path: string, user: RouteUser): Decision {
   if (path === SET_PASSWORD_PATH) return go(home);
 
   // Signed-in visitors skip the marketing and sign-in pages.
-  if (path === "/" || path === "/login" || path === "/start") return go(home);
+  if (path === "/" || path === "/login" || path === "/start" || path === COACH_START_PATH) return go(home);
 
   if (isAthlete) {
     // The athlete app talks to the server through server actions, /api/mcp, one upload route (Import a plan,

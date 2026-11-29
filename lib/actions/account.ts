@@ -20,6 +20,9 @@ import { SNOOZE_MS, mayWait } from "@/lib/auth/session-policy";
 import { stampProof } from "@/lib/auth/proof";
 import { RESET_TTL_MS, consumeReset, createReset, peekReset, resetUrl } from "@/lib/auth/reset";
 import { sendEmail } from "@/lib/email";
+import { SignupBusyError, assertSignupCapacity, createSelfServeCoach } from "@/lib/coach/self-serve";
+import { SIGNUP_BUSY } from "@/lib/coach/self-serve-rules";
+import { ianaZone } from "@/lib/athlete/sessions";
 
 /** `weak`: a warning, not a refusal. The form offers "Use it anyway", which sends the same request with `allowWeak`. */
 export type AccountResult = { ok: true } | { ok: false; error: string; weak?: true };
@@ -75,6 +78,38 @@ export async function createAccount(raw: { name: string; email: string; password
   } catch (err) {
     if (isUniqueViolation(err)) return { ok: false, error: TAKEN };
     console.error("[create account]", err);
+    return { ok: false, error: "Couldn't create your account. Please try again." };
+  }
+}
+
+const NewCoach = z.object({ email: Email, password: Password });
+
+/**
+ * Sign up as a coach ("I coach people" on /start): email and password only, no email check (email can't be
+ * delivered yet). Their own workspace, a TrainerProfile and the sample client (lib/coach/self-serve.ts); the browser
+ * then signs in through the "password" provider and lands on /dashboard. 3 an hour per connection.
+ */
+export async function createCoachAccount(raw: { email: string; password: string; allowWeak?: boolean; timeZone?: string }): Promise<AccountResult> {
+  const parsed = NewCoach.safeParse(raw);
+  if (!parsed.success) return { ok: false, error: firstIssue(parsed.error) };
+  const { email, password } = parsed.data;
+  const refused = checkPassword(password, raw.allowWeak);
+  if (refused) return refused;
+  if (isGuestEmail(email)) return { ok: false, error: "Use your own email address." };
+  if (await prisma.user.findUnique({ where: { email }, select: { id: true } })) return { ok: false, error: TAKEN };
+
+  try {
+    await assertSignupCapacity(clientIp());
+  } catch (err) {
+    if (err instanceof SignupBusyError) return { ok: false, error: SIGNUP_BUSY };
+    throw err;
+  }
+  try {
+    await createSelfServeCoach({ email, passwordHash: await hashPassword(password), timeZone: ianaZone(raw.timeZone) });
+    return { ok: true };
+  } catch (err) {
+    if (isUniqueViolation(err)) return { ok: false, error: TAKEN };
+    console.error("[create coach account]", err instanceof Error ? err.message : err);
     return { ok: false, error: "Couldn't create your account. Please try again." };
   }
 }

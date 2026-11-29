@@ -28,6 +28,7 @@ import { MoreHorizontal, Plus, Search, Upload, Users } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { lastLogged } from "@/lib/coach/last-logged";
+import { ROOM_HEADER, clientCountLine, readRoom } from "@/lib/coach/self-serve-rules";
 import { SwipeRow } from "@/components/coach/SwipeRow";
 import { DeleteClientSheet, type DeletePreview } from "@/components/coach/DeleteClientSheet";
 
@@ -80,9 +81,12 @@ export default function ClientsPage() {
     status: "PROSPECT",
   });
 
+  // A self-serve coach's "N of 3" (lib/coach/self-serve-rules.ts); null for everyone else.
+  const [room, setRoom] = useState<{ used: number; limit: number } | null>(null);
+
   useEffect(() => {
     fetch("/api/clients")
-      .then((r) => r.json())
+      .then((r) => (setRoom(readRoom(r.headers.get(ROOM_HEADER))), r.json()))
       .then((data) => setClients(Array.isArray(data) ? data : []))
       .finally(() => setLoading(false));
   }, []);
@@ -138,7 +142,8 @@ export default function ClientsPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(form),
         });
-        if (!res.ok) { firstTry.current = null; const err = await res.json().catch(() => ({})); toast.error(`Failed to create client (${res.status}): ${err?.error ?? "unknown"}`); return; }
+        if (!res.ok) { firstTry.current = null; const err = await res.json().catch(() => ({})); toast.error(typeof err?.error === "string" ? err.error : `Failed to create client (${res.status})`); return; }
+        setRoom(readRoom(res.headers.get(ROOM_HEADER)));
         newClient = await res.json();
       }
     } catch {
@@ -163,6 +168,7 @@ export default function ClientsPage() {
           <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-ink-soft">
             {/* "Active" as the dashboard counts it (lib/coach/dashboard-data.ts): everyone but churned. */}
             {clients.length} total · {clients.filter((c) => c.status !== "CHURNED").length} active
+            {room && <> · {clientCountLine(room.used, room.limit)}</>}
           </p>
         </div>
         <div className="flex items-center gap-2">

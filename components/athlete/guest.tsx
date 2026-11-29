@@ -86,9 +86,10 @@ export function DemoBusy({ input, onRetry, onClose }: { input: GuestInput | null
 const STEPS = {
   plan: ["Reading your goal", "Choosing your split", "Picking exercises", "Scheduling 12 weeks"],
   demo: ["Creating a demo coach", "Adding five clients", "Logging five months of training", "Drawing the charts"],
+  coach: ["Creating your workspace", "Adding a sample client", "Logging a month of training"],
 };
 
-export function BuildingOverlay({ mode }: { mode: null | "plan" | "demo" }) {
+export function BuildingOverlay({ mode }: { mode: null | keyof typeof STEPS }) {
   const [step, setStep] = useState(0);
 
   useEffect(() => {
@@ -106,7 +107,7 @@ export function BuildingOverlay({ mode }: { mode: null | "plan" | "demo" }) {
   return createPortal(
     <div className="fade-in fixed inset-0 z-50 flex items-center justify-center bg-bone/90 px-6 backdrop-blur-md" role="status" aria-live="polite">
       <div className="w-full max-w-sm">
-        <p className="eyebrow">{mode === "demo" ? "Setting up the demo" : "Building your plan"}</p>
+        <p className="eyebrow">{mode === "demo" ? "Setting up the demo" : mode === "coach" ? "Setting up your workspace" : "Building your plan"}</p>
         <h2 className="mt-2 font-display text-4xl text-ink">One moment…</h2>
         <ul className="mt-8 space-y-3">
           {steps.map((label, i) => (
