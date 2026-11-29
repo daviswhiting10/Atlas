@@ -44,8 +44,10 @@ import { cn } from "@/lib/utils";
  *
  * BEHAVIOUR
  *   - Mic: only where the browser has SpeechRecognition (feature-detected after mount; the box is the same without it).
- *     Tap to start, tap again to stop, and it stops by itself on silence (2.5 s). The transcript fills the text box; it is
- *     NOT sent for you (tap the arrow, or Enter, to build). Words already in the box stay; dictation adds to them.
+ *     Tap to start, tap again to stop: it stays open until then, even across the pauses where a browser ends the recognition
+ *     (it is restarted at once and nothing said is lost or doubled). It also stops on submit, on leaving the screen, after 2 minutes
+ *     of silence, or when the mic is refused (one line says so; the box stays usable). The words appear live in the text box;
+ *     they are NOT sent for you (tap the arrow, or Enter, to build). Words already in the box stay; dictation adds to them.
  *   - Loading: the box itself shows a small spinner and "Building your workout..." (no overlay, no full screen).
  *   - Sheet: opens from the bottom (a centered card on desktop), same look as the other session sheets.
  *   - The box makes no AI call on its own; with no parse prop it would do nothing: parse and onStart are required.
