@@ -57,12 +57,12 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-30 border-b border-line bg-bone/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-2.5 px-4 sm:px-8">
           <Link href="/demo" aria-label="Demo home" className="flex min-h-11 items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-signal text-[15px] font-bold text-night">A</span>
-            <span className="text-[22px] font-semibold tracking-[-0.02em] text-ink">Atlas</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-signal text-[15px] font-semibold text-night">A</span>
+            <span className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Atlas</span>
           </Link>
         </div>
         <div className="mx-auto flex max-w-5xl items-center gap-2 px-4 pb-2 sm:px-8" role="region" aria-label="Demo">
-          <span className="flex-1 text-[11px] font-bold uppercase tracking-[0.08em] text-ink-mute">Demo · sample athlete</span>
+          <span className="flex-1 text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-mute">Demo · sample athlete</span>
           <button type="button" onClick={reset} className="press min-h-11 rounded-full border border-line px-4 text-[14px] font-semibold text-ink">
             Reset
           </button>
@@ -73,14 +73,14 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
       </header>
       <main className="mx-auto max-w-5xl px-4 pb-28 pt-5 sm:px-8 md:pb-16 md:pt-9">
         {/* In the page's flow, not fixed: it never covers the logger's bottom bar. */}
-        <TryThis className="mb-6 sm:max-w-md" />
+        <TryThis className="mb-2 sm:max-w-md" />
         {children}
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bone/95 backdrop-blur" style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
         <ul className="mx-auto flex max-w-md">
           {TABS.map(({ href, label, icon: Icon }) => (
             <li key={href} className="flex-1">
-              <Link href={href} prefetch className={cn("press flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium", active(href) ? "text-ink" : "text-ink-mute")}>
+              <Link href={href} prefetch className={cn("press flex min-h-14 flex-col items-center justify-center gap-0.5 text-[13px]", active(href) ? "text-ink" : "text-ink-mute")}>
                 <Icon className="h-5 w-5" />
                 {label}
               </Link>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
-import { Check, X } from "lucide-react";
+import { X } from "lucide-react";
 import { BuildingOverlay, DemoBusy, useGuestSignIn, useInGuestSession } from "@/components/athlete/guest";
 import { demoStore } from "@/lib/demo/store";
 import { EMPTY, TRY_STEPS, allDone, arrivalTick, load, reset, save, tick, type TryId, type TryState } from "@/lib/demo/try-this";
@@ -60,9 +60,10 @@ export function TryThisProvider({ children }: { children: React.ReactNode }) {
   return <TryContext.Provider value={value}>{children}</TryContext.Provider>;
 }
 
-const row = "press flex min-h-11 w-full items-center gap-3 rounded-xl px-2 text-left text-[15px] font-medium";
-
-/** One compact card at the top of every /demo page: five things to try, each a tap target of 44px or more. */
+/**
+ * One slim line above the page: "Try this · Log a set", "1 of 5" at the right, and a close X. It shows the first step not
+ * done yet and moves to the next as each is done. The same size and weight as the "Week 20 of 24" line under the name.
+ */
 export function TryThis({ className }: { className?: string }) {
   const t = useTryThis();
   // "See the coach view" lands on the coach's own home, not on Today.
@@ -71,61 +72,43 @@ export function TryThis({ className }: { className?: string }) {
   if (!t || !t.ready || t.state.dismissed) return null;
   const { state } = t;
   const done = allDone(state);
+  const at = TRY_STEPS.findIndex((s) => !state.done.includes(s.id));
+  const step = done ? null : TRY_STEPS[at];
+  const act = "press -my-px inline-flex min-h-11 items-center text-ink hover:underline underline-offset-4";
 
   return (
-    <section aria-label="Try this" className={cn("rounded-2xl border border-line bg-paper px-3 pb-2 pt-1", className)}>
-      <div className="flex min-h-11 items-center justify-between pl-2">
-        <h2 className="text-[13px] font-semibold uppercase tracking-[0.1em] text-ink-mute">Try this</h2>
-        <button type="button" onClick={t.dismiss} aria-label="Dismiss Try this" className="press flex h-11 w-11 items-center justify-center rounded-full text-ink-mute hover:text-ink">
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-      {done ? (
-        <p className="flex min-h-11 items-center gap-3 px-2 text-[15px] font-semibold text-signal">
-          <Check aria-hidden className="h-4 w-4" strokeWidth={3} /> All done
-        </p>
-      ) : (
-        <ul>
-          {TRY_STEPS.map((s) => {
-            const ticked = state.done.includes(s.id);
-            const inner = (
-              <>
-                <span aria-hidden className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full border", ticked ? "border-signal bg-signal text-night" : "border-line-strong")}>
-                  {ticked && <Check className="h-3 w-3" strokeWidth={3.5} />}
-                </span>
-                <span className={cn(ticked && "text-ink-mute line-through")}>{s.label}</span>
-                {ticked && <span className="sr-only"> (done)</span>}
-              </>
-            );
-            return (
-              <li key={s.id}>
-                {s.href ? (
-                  <Link href={s.href} className={cn(row, ticked ? "text-ink-mute" : "text-ink")}>
-                    {inner}
-                  </Link>
-                ) : inGuest ? (
-                  // A demo is already open in this browser: straight to the coach's home, no new workspace.
-                  <Link href="/dashboard" onClick={() => t.tick("coach")} className={cn(row, ticked ? "text-ink-mute" : "text-ink")}>
-                    {inner}
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={pending != null}
-                    onClick={() => {
-                      t.tick("coach");
-                      void start({ demo: true });
-                    }}
-                    className={cn(row, ticked ? "text-ink-mute" : "text-ink")}
-                  >
-                    {inner}
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+    <section aria-label="Try this" className={cn("tnum flex min-h-11 items-center gap-2 text-[14px] text-ink-mute", className)}>
+      <p className="min-w-0 flex-1 truncate">
+        Try this ·{" "}
+        {step === null ? (
+          <span className="text-ink">All done</span>
+        ) : step.href ? (
+          <Link href={step.href} className={act}>
+            {step.label}
+          </Link>
+        ) : inGuest ? (
+          // A demo is already open in this browser: straight to the coach's home, no new workspace.
+          <Link href="/dashboard" onClick={() => t.tick("coach")} className={act}>
+            {step.label}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled={pending != null}
+            onClick={() => {
+              t.tick("coach");
+              void start({ demo: true });
+            }}
+            className={act}
+          >
+            {step.label}
+          </button>
+        )}
+      </p>
+      <span aria-label={`Step ${step ? at + 1 : TRY_STEPS.length} of ${TRY_STEPS.length}`}>{step ? at + 1 : TRY_STEPS.length} of {TRY_STEPS.length}</span>
+      <button type="button" onClick={t.dismiss} aria-label="Dismiss Try this" className="press -mr-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-mute hover:text-ink">
+        <X className="h-4 w-4" />
+      </button>
       {/* Only while they are needed: both lock the page's scroll when mounted. */}
       {pending != null && <BuildingOverlay mode={pending} />}
       {busy != null && <DemoBusy input={busy} onRetry={start} onClose={dismissBusy} />}
