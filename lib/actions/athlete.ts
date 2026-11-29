@@ -15,6 +15,8 @@ import { athleteIdentity } from "@/lib/athlete/identity";
 import { prisma } from "@/lib/db/client";
 import { GOALS, normalizePrefs, resolvePrefs } from "@/lib/plan/generator";
 import { createHandBuiltPlan, createPlanForClient, ensureCatalog } from "@/lib/plan/persist";
+import { CLOSEST_FIT, isCustomGoal } from "@/lib/plan/custom-goal";
+import { CUSTOM_PLANS_PER_DAY, customPlanOrClosest, customPlansToday } from "@/lib/plan/custom-plan";
 import { assignProgram } from "@/lib/db/programs";
 import { checkSessionMilestones } from "@/lib/progress/milestones";
 import { MAX_SETS, TZ_COOKIE, getLoggerData, getProgress, type LoggerSet } from "@/lib/athlete/data";
@@ -269,6 +271,12 @@ export async function setWorkoutSkipped(raw: { assignedWorkoutId: string; skippe
   refresh();
 }
 
+/** The account behind a client profile, and whether it is a guest (guests never call the AI). */
+async function whoRebuilds(clientId: string): Promise<{ userId: string | null; isGuest: boolean }> {
+  const p = await prisma.clientProfile.findUnique({ where: { id: clientId }, select: { user: { select: { id: true, email: true } } } });
+  return { userId: p?.user?.id ?? null, isGuest: isGuestEmail(p?.user?.email ?? "") };
+}
+
 /** Regenerate the plan from new goals. Logged history is kept. */
 export async function rebuildPlan(rawPrefs: unknown): Promise<void> {
   const { clientId, workspaceId } = await requireAthlete();
@@ -287,6 +295,23 @@ export async function rebuildPlan(rawPrefs: unknown): Promise<void> {
   if (recent >= MAX_REBUILDS_PER_HOUR) throw new Error("You've rebuilt your plan a lot in the last hour. Try again later.");
 
   await ensureCatalog();
+  // A goal the built-in goals don't cover: the AI writes the plan (a guest, or past the day's cap, gets the closest generated plan).
+  if (isCustomGoal(prefs.goalText)) {
+    const { userId, isGuest } = await whoRebuilds(clientId);
+    const startDate = new Date();
+    if (!isGuest && userId && (await customPlansToday(userId)) < CUSTOM_PLANS_PER_DAY) {
+      await customPlanOrClosest({ workspaceId, clientId, userId, prefs, startDate });
+    } else {
+      await prisma.$transaction(async (tx) => {
+        const plan = await createPlanForClient({ workspaceId, clientId, prefs, startDate }, tx);
+        await tx.programAssignment.update({ where: { id: plan.assignmentId }, data: { weekNotes: [{ week: 1, text: CLOSEST_FIT }] } });
+      }, { timeout: 20_000, maxWait: 10_000 });
+    }
+    await prisma.clientProfile.update({ where: { id: clientId }, data: { goalTargets: { ...existing, athlete: { prefs, demo: meta.demo === true } } } });
+    refresh();
+    revalidatePath("/you");
+    return;
+  }
   await prisma.$transaction(
     async (tx) => {
       await createPlanForClient({ workspaceId, clientId, prefs, startDate: new Date() }, tx);
