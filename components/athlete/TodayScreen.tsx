@@ -75,7 +75,7 @@ export function TodayScreen({
 
       {athlete.isGuest && !athlete.isDemo && (
         <Link href={`${base}/you`} className="press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-signal/30 bg-signal/5 px-3 text-[13px] font-medium text-signal">
-          Save your account <ArrowRight className="h-3.5 w-3.5" />
+          Save your account to log by typing or talking <ArrowRight className="h-3.5 w-3.5 shrink-0" />
         </Link>
       )}
 

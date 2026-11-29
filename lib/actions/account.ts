@@ -105,12 +105,19 @@ export async function saveGuestAccount(raw: { email: string; password: string; a
 
   try {
     await prisma.user.update({ where: { id: userId }, data: { email, passwordHash: await hashPassword(password), emailVerified: null } });
-    return { ok: true };
   } catch (err) {
     if (isUniqueViolation(err)) return { ok: false, error: TAKEN };
     console.error("[save guest account]", err);
     return { ok: false, error: "Couldn't save your account. Please try again." };
   }
+  // Re-reads the account into the session cookie: it carries the new email, so this is no longer a guest from the next
+  // request, with no signing in again. (If it fails, the 10-minute re-check catches up; the account is saved either way.)
+  try {
+    await unstable_update({} as never);
+  } catch (err) {
+    console.error("[save guest account] session update", err);
+  }
+  return { ok: true };
 }
 
 const SetPassword = z.object({ password: Password, current: z.string().max(200).optional() });
