@@ -2,6 +2,10 @@ import withPWA from "@ducanh2912/next-pwa";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // The tour is the welcome page now: /tour is a real redirect (a page-level redirect on a static page has no Location header).
+  async redirects() {
+    return [{ source: "/tour", destination: "/welcome", permanent: false }];
+  },
   experimental: {
     serverComponentsExternalPackages: ["@auth/core", "jose", "pdf-parse", "pdfjs-dist", "@napi-rs/canvas"],
     // pdf.js loads @napi-rs/canvas and its own worker by name at run time, so the server bundle's file tracing never

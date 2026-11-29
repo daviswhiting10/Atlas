@@ -1,25 +1,29 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { WELCOME_CHOICES } from "./welcome";
+import { TOUR_ENDING, TOUR_SCREENS } from "./tour";
 import { decide } from "@/lib/auth/route-policy";
 
-describe("/welcome", () => {
-  it("one headline and three choices: Look around, Train with it, See how it works", () => {
-    expect(WELCOME_CHOICES.map((c) => [c.label, c.href])).toEqual([["Look around", "/demo"], ["Train with it", "/start"], ["See how it works", "/tour"]]);
-    const p = readFileSync(new URL("../app/welcome/page.tsx", import.meta.url), "utf8");
-    expect(p).toContain("Try Atlas three ways.");
-    expect(p).toContain("index: false");
-    expect(p).toContain("min-h-[72px]");
+const r = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+describe("/welcome is the tour", () => {
+  it("opens on the first tour screen and has the six, in order", () => {
+    expect(TOUR_SCREENS[0].headline).toBe("Programs are now free. Progress is the product.");
+    expect(TOUR_SCREENS).toHaveLength(6);
+    expect(r("app/welcome/page.tsx")).toContain("TOUR_SCREENS.map");
   });
-  it("signed out, every choice is a public page", () => {
-    for (const c of WELCOME_CHOICES) expect(decide(c.href, null)).toEqual({ kind: "next" });
+  it('the old "Try Atlas three ways" page is gone', () => {
+    expect(r("app/welcome/page.tsx")).not.toContain("three ways");
+    expect(() => readFileSync(new URL("./welcome.ts", import.meta.url))).toThrow();
   });
-  it("signed in, /demo and /tour open as they are; /start (sign-up) sends them to their own app", () => {
-    for (const u of [{ role: "CLIENT", needsPassword: false }, { role: "TRAINER", needsPassword: false }]) {
-      expect(decide("/demo", u)).toEqual({ kind: "next" });
-      expect(decide("/tour", u)).toEqual({ kind: "next" });
-    }
-    expect(decide("/start", { role: "CLIENT", needsPassword: false })).toEqual({ kind: "redirect", to: "/today" });
-    expect(decide("/start", { role: "TRAINER", needsPassword: false })).toEqual({ kind: "redirect", to: "/dashboard" });
+  it("the last screen has the two buttons only, and the same two are small links in the top bar", () => {
+    expect(TOUR_ENDING.map((b) => [b.label, b.href])).toEqual([["Look around", "/demo"], ["Train with it", "/start"]]);
+    const p = r("app/welcome/page.tsx");
+    expect(p).toContain('aria-label="Ways in"');
+    expect(p.match(/TOUR_ENDING\.map/g)?.length).toBe(2);
+    expect(p).toContain("sticky top-0");
+  });
+  it("/tour redirects to /welcome, and both stay public", () => {
+    expect(r("next.config.mjs")).toContain('source: "/tour", destination: "/welcome"');
+    expect(decide("/tour", null)).toEqual({ kind: "next" });
+    expect(decide("/welcome", null)).toEqual({ kind: "next" });
   });
 });
