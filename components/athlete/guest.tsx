@@ -128,7 +128,7 @@ export function BuildingOverlay({ mode }: { mode: null | "plan" | "demo" }) {
 }
 
 /** Already in a demo (or any guest session) in this browser? Checked again when Back restores this page from the browser's cache. */
-function useInGuestSession() {
+export function useInGuestSession() {
   const [guest, setGuest] = useState(false);
   useEffect(() => {
     let live = true;
