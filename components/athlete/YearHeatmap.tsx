@@ -31,7 +31,7 @@ const iconColor = (l: GridLevel) => (l >= 4 ? "#0f2a27" : "#ece8e1");
  * Colour is the answer: there is no line of text under the grid. Touching or hovering a day opens a small tooltip over it
  * with that day's detail (the same words, "Tue Nov 11 · Lower A · 14 sets").
  */
-export function YearHeatmap({ byDay, today, summary, onOpenDay }: { byDay: HeatDays; today: string; summary: string; /** A tap (or click) on a day that already shows its tooltip opens that day's sessions. */ onOpenDay?: (day: string) => void }) {
+export function YearHeatmap({ byDay, today, summary, onOpenDay, phone = false }: { byDay: HeatDays; today: string; summary: string; /** Always the phone's three months, whatever the window's width (the tour draws a phone-sized screen on any window). */ phone?: boolean; /** A tap (or click) on a day that already shows its tooltip opens that day's sessions. */ onOpenDay?: (day: string) => void }) {
   const [back, setBack] = useState(0);
   const grid = useMemo(() => yearGrid(byDay, { today, weeks: YEAR_WEEKS, back }), [byDay, today, back]);
   const cells = useMemo(() => new Map(grid.columns.flatMap((c) => c.cells).map((c) => [c.day, c] as const)), [grid]);
@@ -71,7 +71,7 @@ export function YearHeatmap({ byDay, today, summary, onOpenDay }: { byDay: HeatD
   };
 
   const go = (dir: 1 | -1) => {
-    const wide = typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
+    const wide = !phone && typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
     setBack((b) => Math.max(0, b + dir * (wide ? DESKTOP_STEP : PHONE_STEP)));
     setTip(null);
   };
@@ -92,8 +92,8 @@ export function YearHeatmap({ byDay, today, summary, onOpenDay }: { byDay: HeatD
   return (
     <div className="fade-in w-full md:max-w-4xl">
       <p className="sr-only">{summary}</p>
-      {nav(hidden, "flex md:hidden")}
-      {nav(0, "hidden md:flex")}
+      {nav(hidden, phone ? "flex" : "flex md:hidden")}
+      {nav(0, phone ? "hidden" : "hidden md:flex")}
       <div ref={box} className="relative">
         <div
           role="img"
@@ -104,7 +104,7 @@ export function YearHeatmap({ byDay, today, summary, onOpenDay }: { byDay: HeatD
           onPointerLeave={(e) => e.pointerType === "mouse" && setTip(null)}
         >
           {cols.map((col, i) => (
-            <div key={col.monday} className={"grid grid-rows-[16px_repeat(7,auto)] gap-[2px]" + (i < hidden ? " max-md:hidden" : "")}>
+            <div key={col.monday} className={"grid grid-rows-[16px_repeat(7,auto)] gap-[2px]" + (i < hidden ? (phone ? " hidden" : " max-md:hidden") : "")}>
               <span aria-hidden className="relative block h-4 text-[11px] font-semibold leading-4 text-ink-mute">
                 {col.month && <span className="absolute left-0 whitespace-nowrap">{col.month}</span>}
               </span>

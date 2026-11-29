@@ -153,6 +153,7 @@ export const ProgressChart = memo(function ProgressChart({
   chartKey,
   legend = true,
   timed = false,
+  animate = true,
   onPick,
 }: {
   series: SessionPoint[];
@@ -165,6 +166,8 @@ export const ProgressChart = memo(function ProgressChart({
   legend?: boolean;
   /** The exercise is measured in seconds rather than reps. */
   timed?: boolean;
+  /** False: the line and bars are drawn in full at once (the tour reveals the chart itself, so it can be timed with a count). */
+  animate?: boolean;
   /** A tap on a point (or a bar) opens its session. */
   onPick?: (p: { logId: string; workoutId: string | null }) => void;
 }) {
@@ -265,7 +268,7 @@ export const ProgressChart = memo(function ProgressChart({
               cursor={bars ? { fill: "color-mix(in srgb, var(--ink) 4%, transparent)" } : { stroke: "color-mix(in srgb, var(--ink) 20%, transparent)", strokeDasharray: "3 3" }}
             />
             {bars ? (
-              <Bar dataKey="value" radius={[2, 2, 0, 0]} maxBarSize={30} animationDuration={700}>
+              <Bar dataKey="value" radius={[2, 2, 0, 0]} maxBarSize={30} animationDuration={700} isAnimationActive={animate}>
                 {rows.map((r) => (
                   <Cell key={r.key} fill={r.record ? "var(--gold)" : r.deload ? DELOAD : "var(--signal)"} />
                 ))}
@@ -280,6 +283,7 @@ export const ProgressChart = memo(function ProgressChart({
                   strokeWidth={1.5}
                   connectNulls
                   animationDuration={900}
+                  isAnimationActive={animate}
                   animationEasing="ease-out"
                   dot={renderDot}
                   activeDot={{ r: 4, fill: "var(--signal)", stroke: "var(--bone)", strokeWidth: 1.5 }}

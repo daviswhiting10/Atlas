@@ -3,7 +3,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Logo } from "@/components/athlete/Logo";
+import { TourLive } from "@/components/tour/TourLive";
 import { TOUR_ENDING, TOUR_SCREENS } from "@/lib/tour";
+import { tourProgressData } from "@/lib/tour-live";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Welcome to Atlas", robots: { index: false, follow: false } };
@@ -16,6 +18,7 @@ export const metadata: Metadata = { title: "Welcome to Atlas", robots: { index: 
  * demo header and bottom bar, save as 780 px wide WebP into public/tour (names in lib/tour.ts).
  */
 export default function WelcomePage() {
+  const live = tourProgressData();
   return (
     <div className="bg-bone">
       {/* The two ways in are always up here, so nobody has to scroll to the end. */}
@@ -65,7 +68,8 @@ export default function WelcomePage() {
                 </div>
               )}
             </div>
-            {s.images.length > 0 && (
+            {s.live === "progress" && <div className="flex items-center justify-center"><TourLive data={live} fallbackSrc={s.images[0].src} className="h-[60svh] lg:h-[min(80svh,760px)]" /></div>}
+            {s.images.length > 0 && !s.live && (
               <div className="flex items-center justify-center gap-3 lg:gap-5">
                 {s.images.map((im) => (
                   <img
