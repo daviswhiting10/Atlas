@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from "crypto";
+import type { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { GOALS, normalizePrefs, resolvePrefs, type Prefs } from "@/lib/plan/generator";
 import { POLICIES, record, throttleKey, waitFor } from "@/lib/auth/throttle";
@@ -192,6 +193,25 @@ const DEMO_ROSTER: Array<{ name: string; prefs: Prefs; weeksIn: number | null; s
 ];
 
 /**
+ * One demo client in a workspace: no email, no login. With `planDaysAgo`, a generated plan that started that many
+ * days ago and the sessions they'd have logged on it up to `today` (not including it). The demo's roster, and the
+ * sample client a real coach gets (scripts/coach-sample/seed-coach-sample.ts).
+ */
+export async function addDemoClient(
+  c: { workspaceId: string; name: string; prefs: Prefs; planDaysAgo: number | null; seed: number; skip: number[]; today: Date; unseenAfter?: Date },
+  tx: Prisma.TransactionClient
+): Promise<{ clientId: string; assignmentId: string | null }> {
+  const p = await tx.clientProfile.create({
+    data: { workspaceId: c.workspaceId, fullName: c.name, primaryGoal: GOALS[resolvePrefs(c.prefs).goal].primaryGoal, status: "ACTIVE", createdAt: daysAgo(c.today, (c.planDaysAgo ?? -1) + 4) },
+    select: { id: true },
+  });
+  if (c.planDaysAgo == null) return { clientId: p.id, assignmentId: null }; // new: no plan yet
+  const plan = await createPlanForClient({ workspaceId: c.workspaceId, clientId: p.id, prefs: c.prefs, startDate: daysAgo(c.today, c.planDaysAgo) }, tx);
+  await seedDemoHistory({ clientId: p.id, prefs: c.prefs, workouts: plan.workouts, until: c.today, seed: c.seed, skip: new Set(c.skip), unseenAfter: c.unseenAfter }, tx);
+  return { clientId: p.id, assignmentId: plan.assignmentId };
+}
+
+/**
  * The demo: a coach ("Alex") in a workspace of their own, isolated like every
  * guest. Their own training (My training) has about five months behind it —
  * a finished strength block, then the current muscle plan in its last week —
@@ -255,13 +275,7 @@ export async function createDemo(email: string): Promise<NewDemo> {
       // The roster. Sessions from the last four days are new to the coach.
       const unseenAfter = daysAgo(today, 4);
       for (const c of DEMO_ROSTER) {
-        const p = await tx.clientProfile.create({
-          data: { workspaceId, fullName: c.name, primaryGoal: GOALS[resolvePrefs(c.prefs).goal].primaryGoal, status: "ACTIVE", createdAt: daysAgo(today, (c.weeksIn ?? 0) * 7 + 3) },
-          select: { id: true },
-        });
-        if (c.weeksIn == null) continue; // new: no plan yet
-        const plan = await createPlanForClient({ workspaceId, clientId: p.id, prefs: c.prefs, startDate: daysAgo(today, c.weeksIn * 7 - 1) }, tx);
-        await seedDemoHistory({ clientId: p.id, prefs: c.prefs, workouts: plan.workouts, until: today, seed: c.seed, skip: new Set(c.skip), unseenAfter }, tx);
+        await addDemoClient({ workspaceId, name: c.name, prefs: c.prefs, planDaysAgo: c.weeksIn == null ? null : c.weeksIn * 7 - 1, seed: c.seed, skip: c.skip, today, unseenAfter }, tx);
       }
       return { id: user.id, workspaceId, goalId: goal.id, clientId: me.id };
     },
