@@ -15,6 +15,8 @@ import { DEMO_CAPS, DemoBusyError, demoBusy } from "@/lib/guest-rules";
 
 export { DEMO_CAPS, DemoBusyError, demoBusy };
 import { createPlanForClient, ensureCatalog, seedDemoHistory } from "@/lib/plan/persist";
+import { CLOSEST_FIT, isCustomGoal } from "@/lib/plan/custom-goal";
+import { customPlanOrClosest } from "@/lib/plan/custom-plan";
 import { sealNow } from "@/lib/goals/data";
 import { ianaZone, localDay } from "@/lib/athlete/sessions";
 
@@ -124,9 +126,12 @@ export async function createAthlete(input: {
   startDate.setHours(0, 0, 0, 0);
 
   await ensureCatalog(); // shared library rows; resolved before the transaction opens
+  // An account's goal the built-in goals don't cover is written by the AI after the account exists (its usage is logged
+  // against it). Guests never call the AI: they get the generator's plan with the closest-fit line.
+  const custom = input.passwordHash != null && isCustomGoal(prefs.goalText);
 
   // All or nothing: a failure part-way never leaves a half-built account behind.
-  return prisma.$transaction(
+  const made = await prisma.$transaction(
     async (tx) => {
       const workspace = await tx.workspace.create({ data: { name: `${name} — personal` }, select: { id: true } });
       const user = await tx.user.create({
@@ -144,11 +149,17 @@ export async function createAthlete(input: {
         },
         select: { id: true },
       });
-      await createPlanForClient({ workspaceId: workspace.id, clientId: profile.id, prefs, startDate }, tx);
-      return { id: user.id, name, email, role: "CLIENT" as const, workspaceId: workspace.id };
+      if (!custom) {
+        const plan = await createPlanForClient({ workspaceId: workspace.id, clientId: profile.id, prefs, startDate }, tx);
+        // A guest's goal the built-in goals don't cover: no AI for guests, so the closest generated plan, said plainly.
+        if (isCustomGoal(prefs.goalText)) await tx.programAssignment.update({ where: { id: plan.assignmentId }, data: { weekNotes: [{ week: 1, text: CLOSEST_FIT }] } });
+      }
+      return { id: user.id, name, email, role: "CLIENT" as const, workspaceId: workspace.id, clientId: profile.id };
     },
     { timeout: 30_000, maxWait: 10_000 }
   );
+  if (custom) await customPlanOrClosest({ workspaceId: made.workspaceId, clientId: made.clientId, userId: made.id, prefs, startDate });
+  return { id: made.id, name: made.name, email: made.email, role: made.role, workspaceId: made.workspaceId };
 }
 
 /**
