@@ -7,6 +7,7 @@ import { ArrowLeft, ArrowRight, Check, Clock, Dumbbell, Flame, HeartPulse, Home,
 import { GOAL_PICKS, applyPick, isPicked, type GoalPick } from "@/lib/plan/goal-picks";
 import { DAYS_PER_WEEK, EQUIPMENT, EXPERIENCE, GOAL_TEXT_MAX, generatePlan, type Experience, type Prefs } from "@/lib/plan/generator";
 import { interpretGoal } from "@/lib/plan/goal";
+import { isCustomGoal } from "@/lib/plan/custom-goal";
 import { durationRange } from "@/lib/sessions/duration";
 import type { Equipment } from "@/lib/plan/catalog";
 import { rebuildPlan } from "@/lib/actions/athlete";
@@ -76,8 +77,19 @@ function Pill({ selected, onClick, children }: { selected: boolean; onClick: () 
   );
 }
 
-export function PlanPreview({ prefs, className }: { prefs: Prefs; className?: string }) {
+export function PlanPreview({ prefs, className, fromWords = false }: { prefs: Prefs; className?: string; fromWords?: boolean }) {
   const plan = useMemo(() => generatePlan(prefs), [prefs]);
+  // A goal the built-in goals don't cover is written from the words when the account is made: no preview of a plan it won't be.
+  if (fromWords) {
+    return (
+      <div className={cn("surface p-5 sm:p-6", className)}>
+        <p className="eyebrow flex items-center gap-1.5">
+          <Sparkles className="h-3 w-3 text-signal" /> Your plan
+        </p>
+        <h3 className="mt-1.5 font-display text-[26px] leading-tight text-ink">Written from your words</h3>
+      </div>
+    );
+  }
   return (
     <div className={cn("surface p-5 sm:p-6", className)}>
       <div className="flex items-start justify-between gap-3">
@@ -399,7 +411,7 @@ export function PlanWizard({
         </div>
 
         {/* While a plan read from a file is showing, that is the plan: no generated one beside it. */}
-        {!imported && mode === "signup" && <PlanPreview prefs={prefs} className="lg:sticky lg:top-24 lg:self-start" />}
+        {!imported && mode === "signup" && <PlanPreview prefs={prefs} fromWords={isCustomGoal(prefs.goalText)} className="lg:sticky lg:top-24 lg:self-start" />}
       </div>
       <BuildingOverlay mode={creating ? "plan" : pending} />
     </>

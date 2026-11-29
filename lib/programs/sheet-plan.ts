@@ -18,6 +18,7 @@
  */
 
 import { sectionsFromSheet } from "@/lib/workouts/structure";
+import { MAX_SECONDS } from "@/lib/sessions/duration";
 
 export type GridWeek = { week: number; setsReps?: string; load?: string };
 export type GridExercise = {
@@ -133,7 +134,9 @@ export function parseSetsReps(raw: string | undefined, name = ""): Rx | null {
   }
   if (lead) note = [lead, note].filter(Boolean).join(" · ");
   if (!(sets >= 1 && lo >= 1)) return null;
-  const rx: Rx = { sets: Math.min(sets, 12), repMin: Math.min(lo, 3600), repMax: Math.min(Math.max(hi, lo), 3600), unit, note };
+  // A timed set may run as long as the logger allows (a 90-minute long run), not just an hour.
+  const cap = unit === "secs" ? MAX_SECONDS : 3600;
+  const rx: Rx = { sets: Math.min(sets, 12), repMin: Math.min(lo, cap), repMax: Math.min(Math.max(hi, lo), cap), unit, note };
   return unclear ? { ...rx, unclear } : rx;
 }
 
