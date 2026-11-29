@@ -58,7 +58,7 @@ export function TodayScreen({
       {/* Today is the day: the name and Log, the running challenge, one line of where the plan stands, then the workout. */}
       <header className="rise -mb-4">
         <div className="flex items-center justify-between gap-3">
-          <h1 className="min-w-0 truncate text-[34px] font-semibold leading-none tracking-[-0.035em] text-ink">{athlete.firstName}</h1>
+          <h1 className="min-w-0 truncate text-[40px] font-semibold leading-none tracking-[-0.035em] text-ink">{athlete.firstName}</h1>
           {log}
         </div>
         {/* The running challenge: one line, left-aligned (it streams in; nothing when there is none). */}
@@ -89,11 +89,11 @@ export function TodayScreen({
           <p className="mt-3 text-[15px] text-ink-mute">
             {next.exercises.length} exercises · {next.estMinutes} min
           </p>
-          <Link href={`${base}/workouts/${next.id}`} prefetch className="press mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-dusk-button text-[17px] font-semibold text-dusk-button-text hover:bg-dusk-button/90 sm:max-w-sm">
+          <Link href={`${base}/workouts/${next.id}`} prefetch className="press mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-dusk-button text-[15px] font-semibold text-dusk-button-text hover:bg-dusk-button/90 sm:max-w-sm">
             Start
           </Link>
           {prompt && <div className="mt-3">{prompt}</div>}
-          <Link href={`${base}/workouts/new`} className="press mt-1 flex min-h-11 w-full items-center justify-center text-[15px] font-medium text-ink-soft hover:text-ink sm:max-w-sm">
+          <Link href={`${base}/workouts/new`} className="press mt-1 flex min-h-11 w-full items-center justify-center text-[15px] text-ink-soft hover:text-ink sm:max-w-sm">
             Log another workout
           </Link>
           {weekNote && <WeekNoteCard note={weekNote} className="mt-4 sm:max-w-sm" />}
@@ -105,11 +105,11 @@ export function TodayScreen({
           <p className={label}>Plan</p>
           <h2 className="mt-3 text-[44px] font-semibold leading-none tracking-[-0.04em] text-ink">Complete.</h2>
           {athlete.selfServe && (
-            <Link href={`${base}/plan/new`} className="press mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-dusk-button text-[17px] font-semibold text-dusk-button-text sm:max-w-sm">
+            <Link href={`${base}/plan/new`} className="press mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-dusk-button text-[15px] font-semibold text-dusk-button-text sm:max-w-sm">
               Build the next one
             </Link>
           )}
-          <Link href={`${base}/workouts/new`} className="press mt-1 flex min-h-11 w-full items-center justify-center text-[15px] font-medium text-ink-soft hover:text-ink sm:max-w-sm">
+          <Link href={`${base}/workouts/new`} className="press mt-1 flex min-h-11 w-full items-center justify-center text-[15px] text-ink-soft hover:text-ink sm:max-w-sm">
             Log a workout
           </Link>
         </section>
@@ -131,10 +131,10 @@ export function TodayScreen({
       {/* A guest keeps the plain fallback: the doors (reading a file costs money) are for accounts. */}
       {empty === "guest" && (
         <section className="rise">
-          <Link href={`${base}/workouts/new`} className="press flex h-14 w-full items-center justify-center rounded-2xl bg-dusk-button text-[17px] font-semibold text-dusk-button-text hover:bg-dusk-button/90 sm:max-w-sm">
+          <Link href={`${base}/workouts/new`} className="press flex h-14 w-full items-center justify-center rounded-2xl bg-dusk-button text-[15px] font-semibold text-dusk-button-text hover:bg-dusk-button/90 sm:max-w-sm">
             Log a workout
           </Link>
-          <Link href={`${base}/plan/new`} className="press mt-1 flex min-h-11 w-full items-center justify-center text-[15px] font-medium text-ink-soft hover:text-ink sm:max-w-sm">
+          <Link href={`${base}/plan/new`} className="press mt-1 flex min-h-11 w-full items-center justify-center text-[15px] text-ink-soft hover:text-ink sm:max-w-sm">
             Choose a plan
           </Link>
         </section>

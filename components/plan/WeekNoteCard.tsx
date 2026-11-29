@@ -7,7 +7,7 @@ export function WeekNoteCard({ note, className = "" }: { note: WeekNote; classNa
     <div className={`flex gap-3 rounded-2xl border border-line bg-paper p-4 ${className}`}>
       <Pin className="mt-0.5 h-4 w-4 shrink-0 text-signal" aria-hidden />
       <div className="min-w-0">
-        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-signal">
+        <p className="text-[13px] font-semibold uppercase tracking-[0.08em] text-signal">
           Week {note.week} note{note.by ? ` · ${note.by}` : ""}
         </p>
         {note.title && <p className="mt-1 text-[15px] font-semibold text-ink">{note.title}</p>}

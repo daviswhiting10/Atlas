@@ -84,3 +84,17 @@ describe("See the coach view lands on the coach's home", () => {
     expect(g).toContain("window.location.assign(next)");
   });
 });
+
+describe("the slim line", () => {
+  const c = readFileSync(new URL("../../components/demo/TryThis.tsx", import.meta.url), "utf8");
+  it("one line: Try this · the step, 'n of 5' at the right, and the close X; the size and weight of the Week line", () => {
+    expect(c).toContain("Try this ·");
+    expect(c).toContain("of {TRY_STEPS.length}");
+    expect(c).toContain('aria-label="Dismiss Try this"');
+    expect(c).toContain("text-[14px] text-ink-mute");
+    expect(readFileSync(new URL("../../components/athlete/TodayScreen.tsx", import.meta.url), "utf8")).toContain('className="tnum mt-2 text-[14px] text-ink-mute"');
+  });
+  it("shows the first step not done yet, so it moves on as each is done", () => {
+    expect(c).toContain("TRY_STEPS.findIndex((s) => !state.done.includes(s.id))");
+  });
+});
