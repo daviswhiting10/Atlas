@@ -28,10 +28,10 @@ describe("/tour", () => {
     expect(total).toBeLessThan(400 * 1024);
   });
   it("no competitor names, no market numbers", () => {
-    const text = JSON.stringify(TOUR_SCREENS) + readFileSync(new URL("../app/tour/page.tsx", import.meta.url), "utf8");
+    const text = JSON.stringify(TOUR_SCREENS) + readFileSync(new URL("../app/welcome/page.tsx", import.meta.url), "utf8");
     for (const bad of ["Strong", "Hevy", "Fitbod", "JEFIT", "MyFitnessPal", "Peloton", "TrueCoach", "billion", "million", "market"]) expect(text).not.toContain(bad);
   });
   it("is a static page with no client code", () => {
-    expect(readFileSync(new URL("../app/tour/page.tsx", import.meta.url), "utf8")).not.toContain('"use client"');
+    expect(readFileSync(new URL("../app/welcome/page.tsx", import.meta.url), "utf8")).not.toContain('"use client"');
   });
 });
