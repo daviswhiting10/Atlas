@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { CalendarDays, ChartLine, House, UserRound } from "lucide-react";
 import { toast } from "sonner";
+import { TryThis, TryThisProvider } from "@/components/demo/TryThis";
 import { demoStore } from "@/lib/demo/store";
 import { exitTo } from "@/lib/demo/exit";
 import { cn } from "@/lib/utils";
@@ -51,6 +52,7 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
   const active = (href: string) => (href === "/demo" ? pathname === "/demo" : pathname.startsWith(href));
 
   return (
+    <TryThisProvider>
     <div className="app-ui min-h-screen bg-bone">
       <header className="sticky top-0 z-30 border-b border-line bg-bone/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-2.5 px-4 sm:px-8">
@@ -69,7 +71,11 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 pb-28 pt-5 sm:px-8 md:pb-16 md:pt-9">{children}</main>
+      <main className="mx-auto max-w-5xl px-4 pb-28 pt-5 sm:px-8 md:pb-16 md:pt-9">
+        {/* In the page's flow, not fixed: it never covers the logger's bottom bar. */}
+        <TryThis className="mb-6 sm:max-w-md" />
+        {children}
+      </main>
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bone/95 backdrop-blur" style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
         <ul className="mx-auto flex max-w-md">
           {TABS.map(({ href, label, icon: Icon }) => (
@@ -83,5 +89,6 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
         </ul>
       </nav>
     </div>
+    </TryThisProvider>
   );
 }

@@ -23,7 +23,9 @@ export function browserZone(): string | undefined {
 }
 
 /** Creates a guest account (optionally pre-filled with demo history) and enters the app. */
-export function useGuestSignIn() {
+/** `next`: where the person lands once the guest account is built (default Today). */
+export function useGuestSignIn(opts: { next?: string } = {}) {
+  const next = opts.next ?? "/today";
   const [pending, setPending] = useState<null | "plan" | "demo">(null);
   /** The demo is at its hourly cap: what to retry with. */
   const [busy, setBusy] = useState<GuestInput | null>(null);
@@ -42,12 +44,12 @@ export function useGuestSignIn() {
         return;
       }
       if (!res || res.error) throw new Error(res?.error ?? "Sign-in failed");
-      window.location.assign("/today");
+      window.location.assign(next);
     } catch {
       setPending(null);
       toast.error("Couldn't set things up. Please try again.");
     }
-  }, []);
+  }, [next]);
 
   return { pending, start, busy, dismissBusy: () => setBusy(null) };
 }
@@ -128,7 +130,7 @@ export function BuildingOverlay({ mode }: { mode: null | "plan" | "demo" }) {
 }
 
 /** Already in a demo (or any guest session) in this browser? Checked again when Back restores this page from the browser's cache. */
-function useInGuestSession() {
+export function useInGuestSession() {
   const [guest, setGuest] = useState(false);
   useEffect(() => {
     let live = true;
