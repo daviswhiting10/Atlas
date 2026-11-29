@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { saveGuestAccount, setAccountPassword } from "@/lib/actions/account";
 import { Problem } from "@/components/auth/problem";
@@ -68,6 +69,7 @@ export function SaveAccountPanel({ className }: { className?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [weak, setWeak] = useState(false);
+  const router = useRouter();
 
   async function run(allowWeak: boolean) {
     setBusy(true);
@@ -80,9 +82,8 @@ export function SaveAccountPanel({ className }: { className?: string }) {
       setBusy(false);
       return;
     }
-    // A fresh session carries the new email, so the app stops treating this as a guest.
-    if (await signInWithPassword(email, password)) window.location.assign("/you");
-    else window.location.assign("/login");
+    // The session already carries the new email (the action renewed it): re-render, and Connect your AI and the Today prompt appear.
+    router.refresh();
   }
 
   function submit(e: React.FormEvent) {

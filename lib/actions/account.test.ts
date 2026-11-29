@@ -30,7 +30,7 @@ import { stampProof } from "@/lib/auth/proof";
 import { SNOOZE_MS } from "@/lib/auth/session-policy";
 import { throttleKey } from "@/lib/auth/throttle";
 import { hashToken } from "@/lib/auth/reset";
-import { requestPasswordReset, resetPassword, setAccountPassword, snoozePasswordStep } from "./account";
+import { requestPasswordReset, resetPassword, saveGuestAccount, setAccountPassword, snoozePasswordStep } from "./account";
 
 const GOOD = "blue kettle on the stove";
 let oldHash = "";
@@ -229,6 +229,26 @@ describe("setAccountPassword", () => {
     addUser({ id: "g1", email: "g-1@guest.atlas.local" });
     env.session = { user: { id: "g1", role: "CLIENT" } };
     expect(await setAccountPassword({ password: GOOD })).toEqual({ ok: false, error: "Save your account with an email first." });
+  });
+});
+
+describe("saveGuestAccount", () => {
+  it("gives the guest an email and password, and renews the session at once (no signing in again)", async () => {
+    addUser({ id: "g1", email: "g-1@guest.atlas.local" });
+    env.session = { user: { id: "g1", role: "CLIENT" } };
+    expect(await saveGuestAccount({ email: "sam@example.com", password: GOOD })).toEqual({ ok: true });
+    const u = db.users.get("g1")!;
+    expect(u.email).toBe("sam@example.com");
+    expect(await verifyPassword(GOOD, u.passwordHash!)).toBe(true);
+    // The update makes the JWT re-read the account, so the cookie stops carrying the guest address.
+    expect(env.updates).toEqual([{}]);
+  });
+
+  it("refuses an account that is already saved, and leaves the session alone", async () => {
+    addUser({ id: "u1", email: "sam@example.com", passwordHash: oldHash });
+    env.session = { user: { id: "u1", role: "CLIENT" } };
+    expect(await saveGuestAccount({ email: "other@example.com", password: GOOD })).toEqual({ ok: false, error: "This account is already saved." });
+    expect(env.updates).toEqual([]);
   });
 });
 

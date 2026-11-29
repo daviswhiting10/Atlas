@@ -201,6 +201,9 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         token.np = step.needs
         token.snz = step.canSnooze
         token.chk = now
+        // The email is what marks a guest (middleware, pages, routes): a guest who saves their account gets a real one,
+        // and the session follows at once (saveGuestAccount asks for this update), without signing in again.
+        token.email = u.email
       }
       return token
     },
