@@ -81,7 +81,7 @@ export function DashboardView({ rows }: { rows: DashRow[] }) {
           {shown.length === 0 ? (
             <p className="mt-6 text-center text-[15px] text-ink-soft">{filter === "overdue" ? "Nobody is overdue." : "Nobody has trained today yet."}</p>
           ) : (
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {shown.map((r) => (
                 <Card key={r.id} r={r} />
               ))}
