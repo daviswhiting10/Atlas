@@ -63,7 +63,7 @@ import { FOLD_DELAY_MS, STUCK_MS, UnsavedDot } from "@/components/logger/set-mar
 import { CheckAllButton, CheckAllSheet } from "@/components/logger/check-all";
 import { FinishSheet } from "@/components/logger/FinishSheet";
 import { finishAction } from "@/lib/sessions/finish";
-import { bulkIndices, exerciseBulk, queueBulk, workoutBulk, type BulkMode } from "@/lib/sessions/check-all";
+import { bulkIndices, exerciseBulk, missingWeight, queueBulk, workoutBulk, type BulkMode } from "@/lib/sessions/check-all";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { LoggerExercise, PrescribedSet, ExistingSetLog } from "./page";
 import { ExerciseName } from "@/components/ExerciseName";
@@ -194,6 +194,9 @@ function initSetEntry(
     uid: newUid(),
   };
 }
+
+/** A set in weight mode with nothing typed: saved, it would be a null weight, which reads back as BW. */
+const noLoad = (entry?: SetEntry) => !!entry && !entry.isBodyweight && !entry.isBand && entry.weight.trim() === "";
 
 function buildInitialState(
   exercises: LoggerExercise[],
@@ -777,6 +780,10 @@ export default function WorkoutLogger({
     const entry = exStateRef.current[aweId]?.sets[idx];
     if (!entry) return;
     const nowDone = !entry.completed;
+    // A weighted lift needs a weight (or BW, or a band) before it's ticked: a blank would save as bodyweight.
+    const ex = exercises.find((e) => e.aweId === aweId);
+    const noWeight = nowDone && ex ? missingWeight([{ ex, idx: [idx] }], () => noLoad(entry)).message : null;
+    if (noWeight) return void toast(noWeight);
     noteServer(entry);
     clearStuck(entry.uid);
     // Only this set's tick changes (nothing carried forward), and the ref changes with it, so a
@@ -901,6 +908,13 @@ export default function WorkoutLogger({
   // Each set goes through what a single tick does: on screen at once, kept on the phone until the server
   // confirms it, saved in set order. The rest timer restarts once. No toast, no flash.
   const [confirmAll, setConfirmAll] = useState<{ mode: BulkMode; count: number } | null>(null);
+  /** Ticking in bulk: a weighted lift's set with no weight is held back and named in one line; the rest go through applyBulk. False when any was held. */
+  function checkBulk(all: Array<{ ex: LoggerExercise; idx: number[] }>): boolean {
+    const held = missingWeight(all, (ex, i) => noLoad(exStateRef.current[ex.aweId]?.sets[i]));
+    if (held.message) toast(held.message);
+    if (held.groups.length) applyBulk(held.groups, "check");
+    return !held.message;
+  }
   function applyBulk(groups: Array<{ ex: LoggerExercise; idx: number[] }>, mode: BulkMode) {
     const done = mode === "check";
     const calls: Array<{ aweId: string; exerciseId: string; entry: SetEntry; idx: number }> = [];
@@ -933,14 +947,17 @@ export default function WorkoutLogger({
   function bulkOne(ex: LoggerExercise, mode: BulkMode) {
     if (!settled()) return;
     const sets = exStateRef.current[ex.aweId]?.sets ?? [];
-    applyBulk([{ ex, idx: bulkIndices(sets.map((x) => x.completed), mode) }], mode);
+    const groups = [{ ex, idx: bulkIndices(sets.map((x) => x.completed), mode) }];
+    if (mode === "check") checkBulk(groups);
+    else applyBulk(groups, mode);
   }
   function bulkAll(mode: BulkMode) {
     if (!settled()) return;
     const groups = exercises
       .map((ex) => ({ ex, idx: bulkIndices((exStateRef.current[ex.aweId]?.sets ?? []).map((x) => x.completed), mode) }))
       .filter((g) => g.idx.length > 0);
-    if (groups.length) applyBulk(groups, mode);
+    if (groups.length && mode === "check") checkBulk(groups);
+    else if (groups.length) applyBulk(groups, mode);
   }
   // ── Finish button: nothing logged does nothing; all logged finishes now; some unlogged asks once ──
   const [confirmFinish, setConfirmFinish] = useState<number | null>(null);
@@ -950,12 +967,12 @@ export default function WorkoutLogger({
     if (act.kind === "confirm") return void setConfirmFinish(act.unlogged);
     void handleCompleteSession(true);
   }
-  /** Every unlogged set is logged as it stands (its prescribed weight and reps; blank if it has none), then the session finishes. */
+  /** Every unlogged set is logged as it stands (its prescribed weight and reps; blank if it has none), then the session finishes. A weighted lift with no weight stops it: the rest are logged and one line says which. */
   function markRemainingAndFinish() {
     const groups = exercises
       .map((ex) => ({ ex, idx: bulkIndices((exStateRef.current[ex.aweId]?.sets ?? []).map((x) => x.completed), "check") }))
       .filter((g) => g.idx.length > 0);
-    if (groups.length) applyBulk(groups, "check");
+    if (groups.length && !checkBulk(groups)) return;
     void handleCompleteSession(true);
   }
   const anyLogged = exercises.some((e) => (exState[e.aweId] ?? freshState(e)).sets.some((x) => x.completed));

@@ -50,3 +50,43 @@ export function queueBulk(
     addPending(storage, workoutId, pendingKey(e.aweId, e.setNumber), { done: e.done, weight: e.weight, reps: e.reps, implements: e.implements }, now + n)
   );
 }
+
+/** Set positions as words: [0, 1, 2] is "sets 1–3", [0, 2, 3] is "sets 1, 3–4", [1] is "set 2". */
+export function setRanges(idx: number[]): string {
+  const n = Array.from(new Set(idx)).sort((a, b) => a - b).map((i) => i + 1);
+  const runs: string[] = [];
+  for (let a = 0; a < n.length; ) {
+    let b = a;
+    while (n[b + 1] === n[b] + 1) b++;
+    runs.push(a === b ? `${n[a]}` : `${n[a]}–${n[b]}`);
+    a = b + 1;
+  }
+  return `${n.length === 1 ? "set" : "sets"} ${runs.join(", ")}`;
+}
+
+/** The one line shown when weighted sets were left unticked: the first exercise by name, the rest counted. */
+export function missingWeightText(missing: Array<{ name: string; idx: number[] }>): string {
+  const more = missing.length - 1;
+  return `Enter a weight for ${missing[0].name} ${setRanges(missing[0].idx)}${more > 0 ? ` and ${more} more ${more === 1 ? "exercise" : "exercises"}` : ""} first`;
+}
+
+/**
+ * A tick never saves a weighted lift with no weight (it would read back as bodyweight, and the next session's
+ * target would be blank too). Of the sets about to be ticked, those on a loaded lift whose weight is `blank` are
+ * held back and named in `message`; `groups` is what still ticks. Bodyweight (BW or 0), band sets and unloaded
+ * lifts (conditioning, mobility, timed) are not blank or not loaded, so they tick as before.
+ */
+export function missingWeight<E extends { name: string; loaded?: boolean }>(
+  groups: Array<{ ex: E; idx: number[] }>,
+  blank: (ex: E, i: number) => boolean
+): { groups: Array<{ ex: E; idx: number[] }>; message: string | null } {
+  const missing: Array<{ name: string; idx: number[] }> = [];
+  const rest = groups
+    .map(({ ex, idx }) => {
+      const held = ex.loaded ? idx.filter((i) => blank(ex, i)) : [];
+      if (held.length) missing.push({ name: ex.name, idx: held });
+      return { ex, idx: held.length ? idx.filter((i) => !held.includes(i)) : idx };
+    })
+    .filter((g) => g.idx.length > 0);
+  return { groups: rest, message: missing.length ? missingWeightText(missing) : null };
+}

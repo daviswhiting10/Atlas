@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { bulkConfirmText, bulkIndices, checkAllText, exerciseBulk, queueBulk, workoutBulk } from "./check-all";
+import { bulkConfirmText, bulkIndices, checkAllText, exerciseBulk, missingWeight, missingWeightText, queueBulk, setRanges, workoutBulk } from "./check-all";
 import { pendingKey, readPending } from "./pending";
 
 const mem = () => {
@@ -108,5 +108,56 @@ describe("both loggers", () => {
     expect(ui).not.toContain("lucide-react");
     expect(coach).toContain("max-[400px]:hidden");
     expect(coach).toContain("max-[380px]:hidden");
+  });
+});
+
+describe("a weighted lift is never ticked with a blank weight", () => {
+  type Ex = { name: string; loaded: boolean; w: Array<number | null | "band"> };
+  const blank = (ex: Ex, i: number) => ex.w[i] == null;
+  const bench: Ex = { name: "Bench Press", loaded: true, w: [null, null, null] };
+
+  it("a blank on a loaded lift is skipped and named; the other sets still tick", () => {
+    const row: Ex = { name: "Barbell Row", loaded: true, w: [135, null, 135] };
+    const out = missingWeight([{ ex: row, idx: [0, 1, 2] }], blank);
+    expect(out.groups).toEqual([{ ex: row, idx: [0, 2] }]);
+    expect(out.message).toBe("Enter a weight for Barbell Row set 2 first");
+  });
+  it("every set blank: nothing ticks, and the line lists the range", () => {
+    const out = missingWeight([{ ex: bench, idx: [0, 1, 2] }], blank);
+    expect(out.groups).toEqual([]);
+    expect(out.message).toBe("Enter a weight for Bench Press sets 1–3 first");
+  });
+  it("BW (0) and a band on a loaded lift still tick", () => {
+    const dips: Ex = { name: "Dips", loaded: true, w: [0, "band", 25] };
+    expect(missingWeight([{ ex: dips, idx: [0, 1, 2] }], blank)).toEqual({ groups: [{ ex: dips, idx: [0, 1, 2] }], message: null });
+  });
+  it("an unloaded lift (bodyweight, conditioning, mobility, timed) is unaffected by a blank", () => {
+    const plank: Ex = { name: "Plank", loaded: false, w: [null, null] };
+    expect(missingWeight([{ ex: plank, idx: [0, 1] }], blank)).toEqual({ groups: [{ ex: plank, idx: [0, 1] }], message: null });
+  });
+  it("the whole workout: the first lift is named, the others counted, and the rest tick", () => {
+    const plank: Ex = { name: "Plank", loaded: false, w: [null] };
+    const curl: Ex = { name: "Curl", loaded: true, w: [null, 20] };
+    const press: Ex = { name: "Press", loaded: true, w: [null] };
+    const out = missingWeight([{ ex: bench, idx: [0, 1, 2] }, { ex: plank, idx: [0] }, { ex: curl, idx: [0, 1] }, { ex: press, idx: [0] }], blank);
+    expect(out.groups).toEqual([{ ex: plank, idx: [0] }, { ex: curl, idx: [1] }]);
+    expect(out.message).toBe("Enter a weight for Bench Press sets 1–3 and 2 more exercises first");
+    expect(missingWeightText([{ name: "Bench Press", idx: [0] }, { name: "Curl", idx: [0] }])).toBe("Enter a weight for Bench Press set 1 and 1 more exercise first");
+  });
+  it("set ranges read as words", () => {
+    expect(setRanges([1])).toBe("set 2");
+    expect(setRanges([0, 1, 2])).toBe("sets 1–3");
+    expect(setRanges([0, 2, 3])).toBe("sets 1, 3–4");
+    expect(setRanges([3, 0])).toBe("sets 1, 4");
+  });
+  it("both loggers guard the single tick, Check all and Mark remaining with it", () => {
+    for (const f of ["components/athlete/WorkoutLogger.tsx", "app/(dashboard)/clients/[id]/log/WorkoutLogger.tsx"]) {
+      const src = readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
+      expect(src).toMatch(/function checkBulk[\s\S]{0,200}missingWeight\(all,/);
+      expect(src).toMatch(/function bulkOne[\s\S]{0,400}checkBulk\(/);
+      expect(src).toMatch(/function bulkAll[\s\S]{0,500}checkBulk\(groups\)/);
+      expect(src).toContain("missingWeight([{ ex, idx: [");
+      expect(src).toContain("if (groups.length && !checkBulk(groups)) return;");
+    }
   });
 });
