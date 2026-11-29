@@ -161,7 +161,8 @@ export default function ClientsPage() {
             Clients
           </h1>
           <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-ink-soft">
-            {clients.length} total · {clients.filter((c) => c.status === "ACTIVE").length} active
+            {/* "Active" as the dashboard counts it (lib/coach/dashboard-data.ts): everyone but churned. */}
+            {clients.length} total · {clients.filter((c) => c.status !== "CHURNED").length} active
           </p>
         </div>
         <div className="flex items-center gap-2">
