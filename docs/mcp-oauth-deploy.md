@@ -1,7 +1,7 @@
 # MCP OAuth (Phase B): deploy notes
 
 Phase B lets someone add Atlas to Claude or ChatGPT as a custom connector by URL and sign in through Atlas. Design and
-sources: docs/mcp-roadmap.md, "Remote sign-in (OAuth)". Branch `mcp-oauth`, commit c622489.
+sources: docs/mcp-roadmap.md, "Remote sign-in (OAuth)". Branch `mcp-oauth`, rebased onto main 7d938be on 2026-11-29.
 
 **Nothing ships until Davis says "ship Phase B".** Until then, the migration stays off production and the branch isn't
 merged.
@@ -34,6 +34,12 @@ refused at another (the audience check).
    a preview, set that preview's `AUTH_URL` to that preview's exact URL.
 5. Save, then **redeploy** Production (Deployments → the latest → Redeploy). Environment variables apply only to new
    deployments.
+
+## Rehearsal (2026-11-29, done)
+Neon branch `rehearsal-mcp-oauth` (production copy, kept as the rehearsed copy): `migrate deploy` applied only
+`20261129000000_mcp_oauth`. Counts after differ only in `_prisma_migrations` 27 → 28 and the new `OAuthClient` and
+`OAuthCode` (0 rows). The 22-step proof passed 22/22 on a local build against it:
+~/Documents/atlas-screenshots/mcp-oauth/rehearsal-20261129/.
 
 ## Order of the release (CLAUDE.md)
 1. Back up production, rehearse `20261129000000_mcp_oauth` on a fresh branch copy, compare every table's count, then
