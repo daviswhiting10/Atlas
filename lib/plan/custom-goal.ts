@@ -40,7 +40,7 @@ Rules:
 - "days" is one week: one entry per training day, in order. Use the number of days they asked for (their words win over the "days per week" setting).
 - "prescription" is sets x reps as a coach writes it: "3x8-10", "5x5", "3x30 sec", "1x25 min". Whole numbers only.
 - Runs, rides, swims and other cardio are their own exercises ("Easy Run", "Long Run", "Tempo Run", "Intervals"), written as time: "1x30 min". Give them "byWeek": one prescription per week, exactly "weeks" entries, building week to week (about 10% more, a lighter week every 3-4 weeks, a taper in the last 1-2 weeks before a race). Put the pace or effort, and a distance if useful, in "notes".
-- A race: one run a week is the "Long Run", building toward the race (a half marathon: about 100-120 min at the peak, 2-3 weeks out), and the last week is race week.
+- A race (marathon, half marathon, 5k, 10k...): one exercise every week must be named exactly "Long Run", building toward the race (a half marathon: about 100-120 min at the peak, 2-3 weeks out), and the last week is race week.
 - Lifting days: 4-7 exercises, a main lift first, common gym names ("Romanian Deadlift", "Goblet Squat", "Lat Pulldown"). Lifts may also use "byWeek" when the goal is a skill (e.g. pull-up progressions); otherwise leave it out.
 - An injury or pain they mention: no exercise that loads it hard (a sore knee: no deep squats, lunges, jumps or box step-ups; lean on hip hinges, glute bridges, hamstring work, upper body; a bad shoulder: no overhead pressing, dips or behind-the-neck work; use landmine press, neutral-grip and cable work). Keep cardio impact sensible for a sore knee. Say in "note" what was avoided and swapped, and when to stop and see a professional.
 - Match their equipment. Fit each session in their time.
@@ -89,6 +89,16 @@ export function readOutline(raw: string): CustomOutline | null {
   const o = parsed.data;
   for (const d of o.days) for (const e of d.exercises) for (const rx of [e.prescription, ...(e.byWeek ?? [])]) if (!parseSetsReps(rx, `${e.exercise} ${e.notes ?? ""}`)) return null;
   return { ...o, note: noteFits(o.note) };
+}
+
+const RACE = /\b(marathon|half[- ]?marathon|race|5k|10k|\d+\s?(k|km|mi|miles?))\b/i;
+/** A race asked for, and no long run that builds past its first week: the outline is asked for again. */
+export function missesLongRun(goalText: string | null | undefined, o: CustomOutline): boolean {
+  if (!RACE.test(goalText ?? "")) return false;
+  const long = o.days.flatMap((d) => d.exercises).find((e) => /long run/i.test(e.exercise));
+  if (!long) return true;
+  const mins = (long.byWeek ?? []).map((rx) => parseSetsReps(rx, long.exercise)?.repMin ?? 0);
+  return mins.length < 2 || Math.max(...mins) <= mins[0];
 }
 
 /** A week note holds 400 characters: a longer one ends at its last whole sentence that fits. */

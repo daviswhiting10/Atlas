@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCustomGoal, noteFits, outlineToGrid, outlineUserMessage, readOutline } from "./custom-goal";
+import { isCustomGoal, missesLongRun, noteFits, outlineToGrid, outlineUserMessage, readOutline } from "./custom-goal";
 import { DEFAULT_PREFS } from "./generator";
 import { parseSetsReps, planFromGrid } from "@/lib/programs/sheet-plan";
 
@@ -78,5 +78,15 @@ describe("a long run longer than an hour", () => {
   it("keeps its minutes (up to the logger's 4 hours)", () => {
     expect(parseSetsReps("1x110 min", "Long Run")).toMatchObject({ unit: "secs", repMin: 110 * 60 });
     expect(parseSetsReps("1x300 min", "Long Run")).toMatchObject({ repMin: 4 * 3600 });
+  });
+});
+
+describe("missesLongRun", () => {
+  const o = readOutline(reply)!;
+  it("asks again when a race has no long run that builds", () => {
+    expect(missesLongRun("first half marathon in 12 weeks", o)).toBe(true);
+    const withLong = { ...o, days: [...o.days, { name: "Long", exercises: [{ exercise: "Long Run", prescription: "1x45 min", byWeek: ["1x45 min", "1x50 min"] }] }] };
+    expect(missesLongRun("first half marathon in 12 weeks", withLong)).toBe(false);
+    expect(missesLongRun("get my first pull-up", o)).toBe(false);
   });
 });

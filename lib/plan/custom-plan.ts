@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db/client";
 import { callAI, MODELS } from "@/lib/ai/client";
 import { resolveForClient } from "@/lib/programs/resolve-exercise";
 import { saveSheetPlan } from "@/lib/programs/save-sheet-plan";
-import { CLOSEST_FIT, OUTLINE_SYSTEM, outlineToGrid, outlineUserMessage, readOutline } from "./custom-goal";
+import { CLOSEST_FIT, OUTLINE_SYSTEM, missesLongRun, outlineToGrid, outlineUserMessage, readOutline } from "./custom-goal";
 import { createPlanForClient } from "./persist";
 import type { Prefs } from "./generator";
 
@@ -20,8 +20,13 @@ export const customPlansToday = (userId: string) =>
 
 /** Writes the plan, or returns null when the AI's outline can't be used (the caller falls back to the generator). */
 export async function buildCustomPlan(input: { workspaceId: string; clientId: string; userId: string; prefs: Prefs; startDate: Date }): Promise<{ assignmentId: string; name: string } | null> {
-  const reply = await callAI({ system: OUTLINE_SYSTEM, user: outlineUserMessage(input.prefs), model: MODELS.sonnet, maxTokens: 6000, feature: CUSTOM_PLAN_FEATURE, workspaceId: input.workspaceId, userId: input.userId });
-  const outline = readOutline(reply.content);
+  const ask = async (extra = "") => {
+    const reply = await callAI({ system: OUTLINE_SYSTEM, user: outlineUserMessage(input.prefs) + extra, model: MODELS.sonnet, maxTokens: 6000, feature: CUSTOM_PLAN_FEATURE, workspaceId: input.workspaceId, userId: input.userId });
+    return readOutline(reply.content);
+  };
+  let outline = await ask();
+  // A race with no long run that builds: asked once more, plainly.
+  if (!outline || missesLongRun(input.prefs.goalText, outline)) outline = await ask('\nInclude an exercise named exactly "Long Run" every week, with "byWeek" building toward the race.');
   if (!outline) {
     console.error("[custom plan] outline unreadable");
     return null;
