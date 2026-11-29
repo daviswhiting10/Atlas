@@ -225,7 +225,7 @@ Check this order against `docs/review-and-v1-scope.md` before planning.
 - Whether the email-link form should stop revealing which addresses have accounts. Today it says links are for existing accounts.
 
 ## Backlog
-- **After Sunday: coach dashboard client cards overflow at 390px** (filed 2026-11-28). The heatmap and the week count push the card past the screen width, so the dashboard scrolls sideways on a phone. Not fixed yet.
+- ~~**After Sunday: coach dashboard client cards overflow at 390px**~~ Fixed 2026-11-29 (branch `dashboard-overflow`). Cause: the one-column card grid had no `grid-cols-1`, so its track was `minmax(auto, 1fr)` and grew to the full width of a long client name or workout name (`truncate` text never wraps), pushing the week count and heatmap off screen. `grid-cols-1` (`minmax(0, 1fr)`) lets the text truncate. Proven at 390 and 1440 on Dashboard, Roster and Today (coach and athlete).
 - Switch a set to seconds by hand for timed exercises (`IDEAS.md`).
 - **Verify a sending domain in Resend before inviting any client** (`IDEAS.md`). The test sender only delivers to the Resend account owner.
 - Smoother transitions and loading states: the user's prompt in `Untitled` asks for the 5 jankiest first, as a list, then which to tackle.
