@@ -30,7 +30,7 @@ export function ChallengeFooter({ goalId, name, running, end, remove }: { goalId
         <div className="rounded-2xl border border-line bg-paper p-4">
           <p className="text-[15px] font-semibold text-ink">{asking === "end" ? `End ${name} today?` : `Delete ${name}?`}</p>
           <p className="mt-1 text-[14px] text-ink-mute">
-            {asking === "end" ? "It stops now and becomes a chapter you can read in Progress." : "It and its check-ins are removed for good. This can't be undone."}
+            {asking === "end" ? "It stops now and becomes a program you can read in You." : "It and its check-ins are removed for good. This can't be undone."}
           </p>
           <div className="mt-3 flex gap-2">
             <button type="button" onClick={() => setAsking(null)} disabled={pending} className="press flex h-12 flex-1 items-center justify-center rounded-xl border border-line-strong text-[15px] font-semibold text-ink">
