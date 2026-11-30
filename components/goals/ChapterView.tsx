@@ -4,6 +4,7 @@ import type { GoalSession } from "@/lib/goals/data";
 import { StatRow } from "@/components/athlete/StatRow";
 import { AccentTitle, GoalStrip, StripLegend } from "./GoalStrip";
 import { SealButton } from "./SealButton";
+import { sessionMinutes } from "@/lib/sessions/length";
 
 const d = (day: string, withYear = false) => format(parseISO(day), withYear ? "MMM d, yyyy" : "MMM d");
 
@@ -96,7 +97,7 @@ export function ChapterView({ goalId, chapter, sealed, sealsAt, sessions }: { go
               <span className="text-ink">{s.title?.trim() || "Workout"}</span>
               <span className="text-ink-mute">
                 {d(s.day)}
-                {s.durationMin ? ` · ${s.durationMin} min` : ""}
+                {sessionMinutes(s) ? ` · ${sessionMinutes(s)} min` : ""}
               </span>
             </li>
           ))}
