@@ -6,7 +6,7 @@ import { glimpse, lastLabel, sortRows, standing, type DashRow } from "./dashboar
 
 /**
  * Every active client's card, in one read: their latest session, the last four weeks of sessions (for the glimpse), and the
- * live plan's workouts around now (for this week's count). Scoped to the coach's workspace.
+ * live plan's workouts (for this week's count, by the day rule). Scoped to the coach's workspace.
  */
 export async function loadDashboard(workspaceId: string, timeZone: string, now = new Date()): Promise<{ rows: DashRow[]; today: string }> {
   const today = localDay(now, timeZone);
@@ -27,8 +27,8 @@ export async function loadDashboard(workspaceId: string, timeZone: string, now =
         select: {
           startDate: true,
           assignedWorkouts: {
-            where: { scheduledDate: { gte: new Date(now.getTime() - 8 * 86_400_000), lte: new Date(now.getTime() + 8 * 86_400_000) } },
-            select: { scheduledDate: true, status: true, workoutLog: { select: { completedAt: true } } },
+            // Every workout of the plan (ids, dates and done only): the week is the plan week of up next, found in plan order.
+            select: { id: true, order: true, scheduledDate: true, status: true, workoutLog: { select: { completedAt: true } } },
           },
         },
       },
@@ -48,7 +48,7 @@ export async function loadDashboard(workspaceId: string, timeZone: string, now =
 
   const rows = clients.map((c) => {
     const plan = c.programAssignments[0];
-    const thisWeek = plan ? weekCount(plan.startDate, plan.assignedWorkouts.map((w) => ({ scheduledDate: w.scheduledDate, status: w.status, done: !!w.workoutLog?.completedAt })), now) : null;
+    const thisWeek = plan ? weekCount(plan.startDate, plan.assignedWorkouts.map((w) => ({ id: w.id, order: w.order, scheduledDate: w.scheduledDate, status: w.status, done: !!w.workoutLog?.completedAt })), now) : null;
     const latest = c.workoutLogs[0] ?? olderBy.get(c.id) ?? null;
     const lastDay = latest ? localDay(latest.date, timeZone) : null;
     const byDay: Record<string, number> = {};

@@ -21,10 +21,10 @@ describe.skipIf(!RUN)("the week view", () => {
     const user = await prisma.user.create({ data: { email: `${Date.now().toString(36)}-${label}@guest.atlas.app`, name: label, role: "CLIENT", workspaceId: ws, emailVerified: new Date() }, select: { id: true } });
     const id = (await prisma.clientProfile.create({ data: { workspaceId: ws, userId: user.id, fullName: `Week test ${label}`, status: "ACTIVE" } })).id;
     const made = await createPlanForClient({ workspaceId: ws, clientId: id, prefs: DEMO_PREFS, startDate: new Date(Date.now() - startedDaysAgo * DAY) });
-    // Log the first workouts of the current week.
+    // Log every workout of the weeks before (the week is the plan week of up next), then the first ones of this week.
     const week = Math.floor(startedDaysAgo / 7) + 1;
     const inWeek = made.workouts.filter((w) => w.week === week).sort((a, b) => a.scheduledDate.getTime() - b.scheduledDate.getTime());
-    for (const w of inWeek.slice(0, loggedFirst)) await prisma.workoutLog.create({ data: { clientId: id, assignedWorkoutId: w.id, source: "GENERATED", date: new Date(), completedAt: new Date(), durationMin: 40 } });
+    for (const w of [...made.workouts.filter((x) => x.week < week), ...inWeek.slice(0, loggedFirst)]) await prisma.workoutLog.create({ data: { clientId: id, assignedWorkoutId: w.id, source: "GENERATED", date: new Date(), completedAt: new Date(), durationMin: 40 } });
     return id;
   }
 

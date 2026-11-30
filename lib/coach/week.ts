@@ -1,34 +1,45 @@
 /**
- * How a client's plan week is going: workouts done of those planned in the plan's current week (counted from the
- * plan's start day, seven days at a time). Skipped workouts aren't planned. Null when the plan hasn't started
- * or has run out of workouts. Pure: no I/O.
+ * How a client's plan week is going: workouts done of those planned in the plan week of up next (the day rule,
+ * lib/plan/schedule: the same week the athlete sees on Today and the Plan calendar). Skipped workouts aren't planned.
+ * Null when the plan hasn't started or every workout is done. Pure: no I/O.
  */
 
-import { DAY_MS, weekOf } from "@/lib/athlete/sessions";
+import { DAY_MS, iso, localDay, weekOf } from "@/lib/athlete/sessions";
+import { planSchedule } from "@/lib/plan/schedule";
 
-export type WeekWorkout = { scheduledDate: Date; status: string; done: boolean };
+export type WeekWorkout = { id: string; order: number; scheduledDate: Date; status: string; done: boolean };
 export type WeekCount = { done: number; planned: number; week: number };
 
-export function weekCount(startDate: Date, workouts: WeekWorkout[], now: Date = new Date()): WeekCount | null {
+/** The plan's workouts with their plan week, read the way the day rule reads them (done comes from the session). */
+function inWeeks<T extends WeekWorkout>(startDate: Date, workouts: T[]) {
   const start = startDate.getTime();
-  if (now.getTime() < start - DAY_MS / 2) return null; // not started
-  const week = weekOf(now.getTime(), start);
-  const mine = workouts.filter((w) => w.status !== "SKIPPED" && weekOf(w.scheduledDate.getTime(), start) === week);
-  return mine.length === 0 ? null : { done: mine.filter((w) => w.done).length, planned: mine.length, week };
+  return workouts.map((w) => ({ w, id: w.id, order: w.order, date: iso(w.scheduledDate), week: weekOf(w.scheduledDate.getTime(), start), status: w.done ? "LOGGED" : w.status === "LOGGED" ? "PLANNED" : w.status }));
+}
+
+function current<T extends WeekWorkout>(startDate: Date, workouts: T[], now: Date) {
+  if (now.getTime() < startDate.getTime() - DAY_MS / 2) return null; // not started
+  const rows = inWeeks(startDate, workouts);
+  const s = planSchedule(rows, localDay(now, "UTC"), "UTC");
+  if (!s.next) return null; // every workout done
+  const mine = rows.filter((r) => r.status !== "SKIPPED" && r.week === s.currentWeek);
+  return mine.length === 0 ? null : { week: s.currentWeek, mine };
+}
+
+export function weekCount(startDate: Date, workouts: WeekWorkout[], now: Date = new Date()): WeekCount | null {
+  const c = current(startDate, workouts, now);
+  return c && { done: c.mine.filter((r) => r.w.done).length, planned: c.mine.length, week: c.week };
 }
 
 export type WeekChip = { name: string; date: string; done: boolean };
 
 /** The plan's current week as chips: each planned workout and whether it's done, in date order (skipped ones left out). */
 export function weekChips(startDate: Date, workouts: Array<WeekWorkout & { name: string }>, now: Date = new Date()): (WeekCount & { chips: WeekChip[] }) | null {
-  const count = weekCount(startDate, workouts, now);
-  if (!count) return null;
-  const start = startDate.getTime();
-  const chips = workouts
-    .filter((w) => w.status !== "SKIPPED" && weekOf(w.scheduledDate.getTime(), start) === count.week)
-    .sort((a, b) => a.scheduledDate.getTime() - b.scheduledDate.getTime())
-    .map((w) => ({ name: w.name, date: w.scheduledDate.toISOString().slice(0, 10), done: w.done }));
-  return { ...count, chips };
+  const c = current(startDate, workouts, now);
+  if (!c) return null;
+  const chips = c.mine
+    .sort((a, b) => a.w.scheduledDate.getTime() - b.w.scheduledDate.getTime() || a.order - b.order)
+    .map((r) => ({ name: r.w.name, date: r.date, done: r.w.done }));
+  return { done: c.mine.filter((r) => r.w.done).length, planned: c.mine.length, week: c.week, chips };
 }
 
 type SeriesPoint = { date: string; e1rm: number | null; reps: number; deload: boolean };

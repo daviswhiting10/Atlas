@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Check, Plus, ChevronLeft, ChevronRight, Dumbbell, Footprints, PersonStanding } from "lucide-react";
 import type { PlanOverview, WorkoutSummary } from "@/lib/plan/overview";
 import { cueOf } from "@/lib/plan/up-next";
-import { addDays, defaultDay, openingMonday, planWeekOf, weekBounds, weekGrid, weekRange, type DayCell, type DayItem } from "@/lib/plan/week-grid";
+import { addDays, calendarWeek, defaultDay, openingMonday, weekBounds, weekGrid, weekRange, type DayCell, type DayItem } from "@/lib/plan/week-grid";
 import { cn } from "@/lib/utils";
 import type { SessionSummary } from "@/lib/actions/athlete";
 import { SessionMini, type ChangeDate, type SlotWeek } from "@/components/athlete/SessionMini";
@@ -37,8 +37,8 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /**
  * The Plan tab's first screen: the calendar week, Monday to Sunday (day number, an icon, done days ticked, the next workout
- * outlined, today dotted), above the tapped day's cards. Workouts sit on their dates; a done one on the day it was really
- * logged. It opens on today's week. The grid never scrolls.
+ * outlined, today dotted), above the tapped day's cards. Workouts sit where the day rule draws them (lib/plan/schedule):
+ * up next on its date or, when that has passed, on today; the rest after it; a done one on the day it was really logged. It opens on today's week. The grid never scrolls.
  */
 export function PlanWeek({ plan, today, timeZone = "UTC", totalWeeks, base = "", summary, deleteSession, changeDate, reassign, offPlan = [], offPlanFrom, loadOffPlan, firstOffPlan = null }: { /** Sessions done that are no plan workout: listed on their day under the plan workout. Only a few weeks are loaded (`offPlanFrom` is the first day loaded; 3 weeks around today); the rest come from `loadOffPlan` as Prev and Next reach them. */ offPlan?: OffPlanSession[]; offPlanFrom?: string; loadOffPlan?: (range: { from: string; to: string }) => Promise<OffPlanSession[]>; /** The day of the earliest such session: how far back Prev goes. */ firstOffPlan?: string | null; plan: PlanOverview; today: string; /** The athlete's timezone: a session is drawn on its day there. */ timeZone?: string; totalWeeks: number; /** A logged day's mini summary (the real one, or the demo's). */ summary?: (id: string) => Promise<SessionSummary | null>; /** Change the calendar day a logged session was done on (not in the demo). */ changeDate?: ChangeDate; /** Delete a logged session (not in the demo). */ deleteSession?: (raw: { workoutLogId: string }) => Promise<{ ok: true } | { ok: false; error: string }>; /** Move a logged session to another day of the plan. */ reassign?: (raw: { workoutLogId: string; toAssignedWorkoutId: string }) => Promise<{ ok: true } | { ok: false; error: string }>; /** Prefix for links ("/demo" keeps the demo inside /demo). */ base?: string }) {
   // The calendar holds the visible week and one either side; Prev and Next load the next one out, so the page never reads every session.
@@ -71,8 +71,8 @@ export function PlanWeek({ plan, today, timeZone = "UTC", totalWeeks, base = "",
   const sessions = [...offPlan, ...more.filter((x) => !offPlan.some((y) => y.id === x.id))].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
   const grid = weekGrid(plan, monday, today, timeZone, sessions);
   const bounds = weekBounds(plan, today, timeZone, firstOffPlan);
-  // Labelled by the plan week its Monday falls in (a plan that starts on a Saturday has its weeks run Saturday to Friday).
-  const week = planWeekOf(monday, plan.startDate, totalWeeks);
+  // Labelled by the plan week of up next when it is drawn here (the week Today shows), else of the workouts drawn here.
+  const week = calendarWeek(plan, monday, today, timeZone);
   const thisWeek = monday <= today && today < addDays(monday, 7);
   const [pick, setPick] = useState<number | null>(null);
   const cells = grid?.cells ?? [];
@@ -124,7 +124,7 @@ export function PlanWeek({ plan, today, timeZone = "UTC", totalWeeks, base = "",
             <OpenCard cell={cell} base={base} />
           ) : (
             cell.items.map((item, i) => (
-              <DayCard key={item.workout.id} cell={cell} item={item} first={i === 0} base={base} today={today} summary={summary} deleteSession={deleteSession} changeDate={changeDate} reassign={reassign} weeks={slotsByWeek(plan.workouts, item.workout.id)} />
+              <DayCard key={`${item.workout.id}${item.unfinished ? "-unfinished" : ""}`} cell={cell} item={item} first={i === 0} base={base} summary={summary} deleteSession={deleteSession} changeDate={changeDate} reassign={reassign} weeks={slotsByWeek(plan.workouts, item.workout.id)} />
             ))
           )}
           {cell.extras.map((x, i) => (
@@ -146,7 +146,7 @@ export function PlanWeek({ plan, today, timeZone = "UTC", totalWeeks, base = "",
 
 function DayButton({ c, selected, onPick }: { c: DayCell; selected: boolean; onPick: () => void }) {
   const done = c.done;
-  const what = c.items.map((x) => `${x.workout.name} (${KIND_LABEL[x.kind]})${x.done ? ", done" : x.upNext ? ", up next" : ""}`).join("; ");
+  const what = c.items.map((x) => `${x.workout.name} (${KIND_LABEL[x.kind]})${x.done ? ", done" : x.unfinished ? ", unfinished" : x.upNext ? ", up next" : ""}`).join("; ");
   const extra = c.extras.map((x) => `${x.title}, done`).join("; ");
   const label = `${longDay(c.date)}${c.items.length || c.extras.length ? `, ${[what, extra].filter(Boolean).join("; ")}` : ", open"}${c.today ? ", today" : ""}`;
   const count = c.items.length + c.extras.length;
@@ -194,14 +194,15 @@ function OpenCard({ cell, base }: { cell: DayCell; base: string }) {
 }
 
 /** One workout on the tapped day: a done one's mini summary (View session, delete, move), or a planned one's lifts and Start. */
-function DayCard({ cell, item, first, weeks, reassign, base, today, summary, deleteSession, changeDate }: { changeDate?: ChangeDate; cell: DayCell; item: DayItem; first: boolean; base: string; today: string; weeks: SlotWeek[]; reassign?: (raw: { workoutLogId: string; toAssignedWorkoutId: string }) => Promise<{ ok: true } | { ok: false; error: string }>; summary?: (id: string) => Promise<SessionSummary | null>; deleteSession?: (raw: { workoutLogId: string }) => Promise<{ ok: true } | { ok: false; error: string }> }) {
+function DayCard({ cell, item, first, weeks, reassign, base, summary, deleteSession, changeDate }: { changeDate?: ChangeDate; cell: DayCell; item: DayItem; first: boolean; base: string; weeks: SlotWeek[]; reassign?: (raw: { workoutLogId: string; toAssignedWorkoutId: string }) => Promise<{ ok: true } | { ok: false; error: string }>; summary?: (id: string) => Promise<SessionSummary | null>; deleteSession?: (raw: { workoutLogId: string }) => Promise<{ ok: true } | { ok: false; error: string }> }) {
   const w = item.workout;
   const eyebrow = (s: string) => <p className="eyebrow">{`${longDay(cell.date)} · ${s}`}</p>;
   const done = item.done;
   const meta = `${plural(w.exercises.length, "exercise")} · ~${w.estMinutes} min`;
   return (
     <section aria-label={item.upNext ? "Up next" : "Day"} className={cn("rise rounded-2xl border border-line bg-paper p-4", first ? "mt-6" : "mt-3")}>
-      {eyebrow(done ? "Done" : item.upNext ? "Up next" : cell.date < today ? "Not done" : "Planned")}
+      {/* Only what was done sits on a past day: a workout still to do is always drawn on today or after (lib/plan/schedule). */}
+      {eyebrow(done ? "Done" : [item.upNext && "Up next", item.unfinished && "Unfinished"].filter(Boolean).join(" · ") || "Planned")}
       <p className="mt-1 text-[22px] font-semibold leading-tight text-ink">
         {done && <DoneMark />}
         {w.name}
@@ -237,7 +238,7 @@ function DayCard({ cell, item, first, weeks, reassign, base, today, summary, del
             done ? "border border-line-strong text-ink" : "bg-dusk-button text-dusk-button-text hover:brightness-110"
           )}
         >
-          {done ? "View session" : "Start"}
+          {done ? "View session" : item.unfinished ? "Continue" : "Start"}
         </Link>
         </>
       )}

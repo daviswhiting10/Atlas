@@ -1,16 +1,14 @@
 /**
- * The Plan tab's week as a calendar: Monday to Sunday, each workout on its date. Pure: no I/O.
+ * The Plan tab's week as a calendar: Monday to Sunday. Pure: no I/O.
  *
- * Two dates matter. A workout not yet done sits on the day it is scheduled. A done one sits on the day its session was
- * really logged, in the athlete's timezone (as History and Progress count it), even when that isn't the slot's day: a
- * Monday workout done on Tuesday shows on Tuesday. Which slot a session fills is unchanged; only where it is drawn moves.
- * Skipped workouts aren't drawn.
- *
- * Which cell is "up next" is the plan's next workout (plan order, never a date), outlined wherever it is scheduled.
+ * Where each workout is drawn is the day rule (lib/plan/schedule): up next on its own date, or on today when that has
+ * passed (tomorrow once a plan workout is done today), never earlier; the workouts still to do after it with the plan's own gaps, and a done one on the day its session was really
+ * logged, in the athlete's timezone (as History and Progress count it). Which slot a session fills is unchanged; only
+ * where it is drawn moves. A started, unfinished session also shows on the day it was started. Skipped workouts aren't drawn.
  */
 import type { PlanOverview, WorkoutSummary } from "./overview";
 import { workoutKind, type ExerciseKind } from "./workout-kind";
-import { localDay } from "@/lib/athlete/sessions";
+import { planSchedule, type PlanSchedule } from "./schedule";
 import type { OffPlanSession } from "./off-plan";
 
 export type DayItem = {
@@ -20,6 +18,8 @@ export type DayItem = {
   done: boolean;
   /** The plan's next workout (outlined). */
   upNext: boolean;
+  /** A session for it was started on this day and not finished (continue it). */
+  unfinished: boolean;
 };
 
 export type DayCell = {
@@ -49,28 +49,34 @@ export function mondayOf(iso: string): string {
   return addDays(iso.slice(0, 10), -dow);
 }
 
-/** The day a workout is drawn on: its session's local day when done, else its scheduled date. */
-export function dayOfWorkout(w: WorkoutSummary, timeZone: string): string {
-  if (w.status === "LOGGED" && w.sessionAt) return localDay(new Date(w.sessionAt), timeZone);
-  return w.date.slice(0, 10);
-}
+/** The day rule for the plan on `today` (lib/plan/schedule). */
+export const scheduleOf = (plan: PlanOverview, today: string, timeZone: string): PlanSchedule<WorkoutSummary> => planSchedule(plan.workouts, today, timeZone);
 
-/** Every drawn workout with its day. */
-function placed(plan: PlanOverview, timeZone: string): Array<{ day: string; workout: WorkoutSummary }> {
-  return plan.workouts.filter((w) => w.status !== "SKIPPED").map((workout) => ({ day: dayOfWorkout(workout, timeZone), workout }));
+/** Every drawn workout with its day, and each unfinished session on the day it was started (unless that is its own day). */
+function placed(s: PlanSchedule<WorkoutSummary>, plan: PlanOverview): Array<{ day: string; workout: WorkoutSummary; unfinished: boolean }> {
+  const out: Array<{ day: string; workout: WorkoutSummary; unfinished: boolean }> = [];
+  for (const workout of plan.workouts) {
+    const day = s.dayOf.get(workout.id);
+    if (day == null) continue;
+    const started = s.unfinishedOn.get(workout.id);
+    out.push({ day, workout, unfinished: started === day });
+    if (started != null && started !== day) out.push({ day: started, workout, unfinished: true });
+  }
+  return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 
 /** The seven cells of the calendar week starting `monday`; null when nothing falls in it. */
 export function weekGrid(plan: PlanOverview, monday: string, today: string, timeZone: string, offPlan: OffPlanSession[] = []): { monday: string; cells: DayCell[] } | null {
   const end = addDays(monday, 7);
-  const inWeek = placed(plan, timeZone).filter((p) => p.day >= monday && p.day < end);
+  const s = scheduleOf(plan, today, timeZone);
+  const inWeek = placed(s, plan).filter((p) => p.day >= monday && p.day < end);
   const extrasInWeek = offPlan.filter((x) => x.day >= monday && x.day < end);
   if (inWeek.length === 0 && extrasInWeek.length === 0) return null;
   const cells: DayCell[] = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(monday, i);
     const items: DayItem[] = inWeek
       .filter((p) => p.day === date)
-      .map(({ workout }) => ({ workout, kind: workoutKind(workout.exercises), done: workout.status === "LOGGED", upNext: plan.nextUp?.id === workout.id }));
+      .map(({ workout, unfinished }) => ({ workout, kind: workoutKind(workout.exercises), done: workout.status === "LOGGED", upNext: s.next?.id === workout.id && s.dayOf.get(workout.id) === date, unfinished }));
     const extras = extrasInWeek.filter((x) => x.day === date);
     return {
       date,
@@ -88,21 +94,33 @@ export function weekGrid(plan: PlanOverview, monday: string, today: string, time
 
 /** How far Prev and Next go: from the first Monday with anything on it to the last (today's week always included). */
 export function weekBounds(plan: PlanOverview, today: string, timeZone: string, earliestOffPlan: string | null = null): { first: string; last: string } {
-  const days = [...placed(plan, timeZone).map((p) => p.day), ...(earliestOffPlan ? [earliestOffPlan] : []), today].sort();
+  const days = [...placed(scheduleOf(plan, today, timeZone), plan).map((p) => p.day), ...(earliestOffPlan ? [earliestOffPlan] : []), today].sort();
   return { first: mondayOf(days[0]), last: mondayOf(days[days.length - 1]) };
 }
 
-/** The week the Plan tab opens on: today's, or (when today's week has nothing) the week of the plan's next workout. */
+/** The week the Plan tab opens on: today's, or (when today's week has nothing) the week up next is drawn in. */
 export function openingMonday(plan: PlanOverview, today: string, timeZone: string, offPlan: OffPlanSession[] = []): string {
   const mine = mondayOf(today);
-  if (weekGrid(plan, mine, today, timeZone, offPlan) || !plan.nextUp) return mine;
-  return mondayOf(plan.nextUp.date);
+  const s = scheduleOf(plan, today, timeZone);
+  const upNextDay = s.next ? s.dayOf.get(s.next.id) : undefined;
+  if (weekGrid(plan, mine, today, timeZone, offPlan) || !upNextDay) return mine;
+  return mondayOf(upNextDay);
 }
 
-/** The plan week (7-day windows from the start date) a Monday falls in; null outside the plan. */
-export function planWeekOf(monday: string, startDate: string, totalWeeks: number): number | null {
-  const n = Math.floor(Math.round((toTime(monday) - toTime(startDate)) / DAY_MS) / 7) + 1;
-  return n >= 1 && n <= totalWeeks ? n : null;
+/**
+ * The "Week N" over a calendar week: the plan week of up next when up next is drawn in it (the same number Today shows),
+ * else the earliest plan week among the workouts drawn in it; null when none is.
+ */
+export function calendarWeek(plan: PlanOverview, monday: string, today: string, timeZone: string): number | null {
+  const s = scheduleOf(plan, today, timeZone);
+  const end = addDays(monday, 7);
+  const inWeek = (id: string) => {
+    const d = s.dayOf.get(id);
+    return d != null && d >= monday && d < end;
+  };
+  if (s.next && inWeek(s.next.id)) return s.currentWeek;
+  const weeks = plan.workouts.filter((w) => inWeek(w.id)).map((w) => w.week);
+  return weeks.length ? Math.min(...weeks) : null;
 }
 
 /** The cell the card opens on: today's, else the plan's next workout, else the first day with something on it. */

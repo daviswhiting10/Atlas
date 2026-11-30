@@ -7,7 +7,7 @@
  */
 
 import { prescriptionLabels, type PrescribedSet } from "./prescription";
-import { nextInPlan } from "./plan-order";
+import { planSchedule } from "./schedule";
 import { readWeekNotes, type WeekNote } from "./week-notes";
 import { prisma } from "@/lib/db/client";
 import { planWorkoutStatus } from "@/lib/sessions/status";
@@ -15,7 +15,7 @@ import { displayName } from "./catalog";
 import { durationRange } from "@/lib/sessions/duration";
 import { generatePlan, normalizePrefs, type Prefs } from "./generator";
 import { isLighterWeek, lighterWeeksOn } from "./lighter";
-import { weekOf } from "@/lib/athlete/sessions";
+import { localDay, weekOf } from "@/lib/athlete/sessions";
 import { noteHistory, type SessionNote } from "./note-history";
 import { pictureFor, type Picture } from "@/lib/exercises/pictures";
 import { exerciseKind, type ExerciseKind } from "./workout-kind";
@@ -33,7 +33,11 @@ export type WorkoutSummary = {
   logId?: string | null;
   /** When the finished session was logged (its own date, an ISO instant): the Plan calendar draws a done workout on this day in the athlete's timezone. */
   sessionAt?: string | null;
+  /** When a session for it was started and not finished (an ISO instant): the Plan calendar shows it as unfinished on that day. */
+  draftAt?: string | null;
   name: string;
+  /** Its place in the plan (lib/plan/plan-order). */
+  order: number;
   week: number;
   date: string;
   status: WorkoutStatus;
@@ -161,7 +165,7 @@ export async function loadPlanOverview({
           scheduledDate: true,
           order: true,
           status: true,
-          workoutLog: { select: { id: true, completedAt: true, date: true, clientNotes: true } },
+          workoutLog: { select: { id: true, completedAt: true, date: true, clientNotes: true, _count: { select: { sets: true } } } },
           notes: true,
           exercises: {
             orderBy: { order: "asc" },
@@ -187,7 +191,10 @@ export async function loadPlanOverview({
     id: w.id,
     logId: w.workoutLog?.completedAt ? w.workoutLog.id : null,
     sessionAt: w.workoutLog?.completedAt ? w.workoutLog.date.toISOString() : null,
+    // Started and left with sets in it (what + Log offers to continue).
+    draftAt: w.workoutLog && !w.workoutLog.completedAt && w.workoutLog._count.sets > 0 ? w.workoutLog.date.toISOString() : null,
     name: w.name,
+    order: w.order,
     week: weekOf(w.scheduledDate.getTime(), start),
     date: iso(w.scheduledDate),
     status: planWorkoutStatus(w.status, w.workoutLog),
@@ -246,11 +253,8 @@ export async function loadPlanOverview({
     }
   }
 
-  // Up next is in plan order, not by date: an unlogged workout from last week (or one whose session was deleted) comes first.
-  const orderOf = new Map(assignment.assignedWorkouts.map((w) => [w.id, w.order]));
-  const nextUp = nextInPlan(workouts.map((w) => ({ ...w, order: orderOf.get(w.id)! })));
-  const nextUpSummary = nextUp ? workouts.find((w) => w.id === nextUp.id)! : null;
-  const totalWeeks = workouts.reduce((m, w) => Math.max(m, w.week), 1);
+  // Up next and the week come from the day rule (plan order, not dates): the same answer Today, the calendar and the coach get.
+  const { next: nextUpSummary, currentWeek, totalWeeks } = planSchedule(workouts, localDay(new Date(), "UTC"), "UTC");
 
   return {
     id: assignment.id,
@@ -258,7 +262,7 @@ export async function loadPlanOverview({
     status: assignment.status,
     startDate: iso(assignment.startDate),
     totalWeeks,
-    currentWeek: nextUpSummary?.week ?? totalWeeks,
+    currentWeek,
     generated,
     lighterWeeks,
     prefs,

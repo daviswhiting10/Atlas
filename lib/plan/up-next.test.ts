@@ -6,7 +6,7 @@ import { upNextView } from "./up-next";
 const ex = (name: string, weight: number | null = null) =>
   ({ aweId: name, exerciseId: name, slug: name, name, sets: 3, reps: "6–10", repMin: 6, repMax: 10, unit: "reps", weight, picture: null, section: null }) as WorkoutSummary["exercises"][number];
 const wo = (id: string, week: number, status: WorkoutSummary["status"], n = 6, date = "2026-11-16"): WorkoutSummary => ({
-  id, name: id, week, date, status, note: null, history: [], deload: false, estMinutes: 50,
+  id, name: id, order: 0, week, date, status, note: null, history: [], deload: false, estMinutes: 50,
   exercises: Array.from({ length: n }, (_, i) => ex(`Ex ${i + 1}`, i === 0 ? 135 : null)),
 });
 const plan = (workouts: WorkoutSummary[]): PlanOverview => {
