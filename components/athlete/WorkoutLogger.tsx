@@ -33,7 +33,7 @@ import { DragHandle, DragStatus } from "@/components/logger/DragHandle";
 import { cn } from "@/lib/utils";
 import { useLongPress } from "@/hooks/use-long-press";
 import { allDone, nextOpen } from "@/lib/sessions/flow";
-import { bulkIndices, exerciseBulk, queueBulk, workoutBulk, type BulkMode } from "@/lib/sessions/check-all";
+import { bulkIndices, exerciseBulk, missingWeight, queueBulk, workoutBulk, type BulkMode } from "@/lib/sessions/check-all";
 import { CheckAllButton, CheckAllSheet } from "@/components/logger/check-all";
 import { DurationStepper } from "@/components/athlete/DurationStepper";
 import { durationRange, formatClock } from "@/lib/sessions/duration";
@@ -556,6 +556,32 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     return mine.weight != null ? `${mine.weight} lb` : ex.unit === "secs" ? formatClock(mine.reps) : `${mine.reps} reps`;
   }
 
+  const blankWeight = (ex: LoggerExercise, i: number) => (setsRef.current[ex.aweId] ?? ex.sets)[i]?.weight == null;
+  /** Ticking in bulk: a weighted lift's set with no weight is held back and asked about in one line; the rest go through applyBulk. False when any was held. */
+  function checkBulk(all: Array<{ ex: LoggerExercise; idx: number[] }>): boolean {
+    const out = missingWeight(all, blankWeight);
+    if (out.message) askWeight(out.message, out.held);
+    if (out.groups.length) applyBulk(out.groups, "check");
+    return !out.message;
+  }
+  /** "Enter a weight for Bench Press sets 1–3 first", with one tap to log them as bodyweight (BW is weight 0, as the switch sets it) and tick them. */
+  function askWeight(message: string, held: Array<{ ex: LoggerExercise; idx: number[] }>) {
+    toast(message, {
+      action: {
+        label: "Log as bodyweight",
+        onClick: () => {
+          // Only what is still open and still blank: a weight typed or a tick made since the ask wins.
+          const groups = held.map(({ ex, idx }) => ({ ex, idx: idx.filter((i) => blankWeight(ex, i) && !(setsRef.current[ex.aweId] ?? ex.sets)[i]?.done) })).filter((g) => g.idx.length > 0);
+          if (groups.length === 0) return;
+          const next = { ...setsRef.current };
+          for (const { ex, idx } of groups) next[ex.aweId] = (setsRef.current[ex.aweId] ?? ex.sets).map((x, j) => (idx.includes(j) ? { ...x, weight: 0 } : x));
+          apply(next);
+          applyBulk(groups, "check");
+        },
+      },
+    });
+  }
+
   /**
    * Check all / Uncheck all, for one exercise or the whole workout: each set goes through what a single tick does
    * (on screen at once, kept on the phone until saved, saved in set order, a record judged per set), then the rest
@@ -602,7 +628,8 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     const list = setsRef.current[ex.aweId] ?? ex.sets;
     const idx = bulkIndices(list.map((x) => x.done), mode, list.map((x) => (x.reps ?? 0) > 0));
     if (idx.length === 0) return void (mode === "check" && toast(`Enter your ${ex.unit === "secs" ? "time" : "reps"} first`));
-    applyBulk([{ ex, idx }], mode);
+    if (mode === "check") checkBulk([{ ex, idx }]);
+    else applyBulk([{ ex, idx }], mode);
   }
 
   /** The whole workout, in the order on screen. */
@@ -614,7 +641,8 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
         return { ex, idx: bulkIndices(list.map((x) => x.done), mode, list.map((x) => (x.reps ?? 0) > 0)) };
       })
       .filter((g) => g.idx.length > 0);
-    if (groups.length) applyBulk(groups, mode);
+    if (groups.length && mode === "check") checkBulk(groups);
+    else if (groups.length) applyBulk(groups, mode);
   }
   const [confirmAll, setConfirmAll] = useState<{ mode: BulkMode; count: number } | null>(null);
 
@@ -628,11 +656,13 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
       toast(`Enter your ${ex.unit === "secs" ? "time" : "reps"} first`);
       return;
     }
+    // A weighted lift needs a weight (or BW) before it's ticked: a blank would be next session's target too.
+    const noWeight = done ? missingWeight([{ ex, idx: [i] }], () => s.weight == null) : null;
+    if (noWeight?.message) return void askWeight(noWeight.message, noWeight.held);
     // The server's state before the screen first changes it (for a rollback if a save fails).
     const key0 = `${ex.aweId}:${s.setNumber}`;
     clearStuck(key0);
     if (!serverDone.current.has(key0)) serverDone.current.set(key0, s.setLogId ? s.done : false);
-    // The weight starts at the target when there is one; with none (a new lift), a blank is fine.
     const next = list.map((x, j) => (j === i ? { ...x, done } : x));
     apply({ ...setsRef.current, [ex.aweId]: next });
     // Kept on the phone until the server confirms it: a reload mid-save puts it back and resends it.
@@ -819,12 +849,12 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     finish();
   }
 
-  /** "Mark remaining and finish": every unlogged set is logged as it stands (its prescribed weight and reps; blank if it has none), then the workout finishes. */
+  /** "Mark remaining and finish": every unlogged set is logged as it stands (its prescribed weight and reps; blank if it has none), then the workout finishes. A weighted lift with no weight stops it: the rest are logged and one line says which. */
   function markRemainingAndFinish() {
     const groups = exercises
       .map((ex) => ({ ex, idx: bulkIndices((setsRef.current[ex.aweId] ?? ex.sets).map((x) => x.done), "check") }))
       .filter((g) => g.idx.length > 0);
-    if (groups.length) applyBulk(groups, "check");
+    if (groups.length && !checkBulk(groups)) return;
     setRest(null);
     finish();
   }
