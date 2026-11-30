@@ -12,6 +12,17 @@ describe("QuickSessionInput", () => {
     expect(cleanSession(QuickSessionInput.parse({ ...walk, activity: null, distanceM: 500 }))).toMatchObject({ activity: null, distanceM: null });
     expect(QuickSessionInput.safeParse({ ...walk, activity: "BIKE" }).success).toBe(false);
   });
+  it("the whole length and the words: sent, kept (words trimmed, cut at 2,000); left out, the whole length is untouched", () => {
+    const walk = { date: "2026-11-30", durationMin: 20, activity: "WALK", exercises: [{ exerciseId: "x1", name: "Bench", sets: [{ weight: 185, reps: 8, band: null }] }] };
+    expect(cleanSession(QuickSessionInput.parse({ ...walk, totalMin: 45, promptText: "  45 minutes: walked 20  " }))).toMatchObject({ durationMin: 20, totalMin: 45, promptText: "45 minutes: walked 20" });
+    expect(cleanSession(QuickSessionInput.parse({ ...walk, totalMin: null })).totalMin).toBeNull();
+    const left = cleanSession(QuickSessionInput.parse(walk));
+    expect("totalMin" in left).toBe(false);
+    expect(left.promptText).toBeNull();
+    expect(cleanSession(QuickSessionInput.parse({ ...walk, promptText: "y".repeat(2500) })).promptText).toHaveLength(2000);
+    expect(QuickSessionInput.safeParse({ ...walk, totalMin: 0 }).success).toBe(false);
+    expect(QuickSessionInput.safeParse({ ...walk, totalMin: 601 }).success).toBe(false);
+  });
   it("lets a workout with no exercises through only with a name and a time", () => {
     expect(QuickSessionInput.safeParse(base).success).toBe(false);
     expect(QuickSessionInput.safeParse({ ...base, title: "Walk" }).success).toBe(false);

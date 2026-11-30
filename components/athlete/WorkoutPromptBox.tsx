@@ -30,7 +30,8 @@ import { cn } from "@/lib/utils";
  *   parse   (text: string) => Promise<ParseResult>          { ok: true, workout } opens the sheet;
  *                                                            { ok: false, error } shows `error` under the box and keeps the text.
  *                                                            A throw shows a generic "Couldn't build that" line.
- *   onStart (workout: ParsedWorkout) => void | Promise<void>   "Start logging". Save the session. While the
+ *   onStart (workout: ParsedWorkout) => void | Promise<void>   "Start logging". Save the session (workout.prompt holds the
+ *                                                            text as sent, to keep with it). While the
  *                                                            promise is pending the button shows a spinner; if it throws the
  *                                                            sheet stays open with an error. When it resolves the sheet closes
  *                                                            and the text is cleared. NOT called when workout.missingReps: then
@@ -89,7 +90,8 @@ export function WorkoutPromptBox({
     setParsing(true);
     try {
       const res = await parse(t);
-      if (res.ok) setWorkout(res.workout);
+      // The words go along with the workout (to Start logging, or Edit) and are saved with the session; never shown.
+      if (res.ok) setWorkout({ ...res.workout, prompt: t });
       else setError(res.error);
     } catch {
       setError("Couldn't build that. Try again, or log it by hand.");

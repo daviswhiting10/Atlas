@@ -54,6 +54,20 @@ describe("cardio beside lifts, or alone", () => {
     const said = shapeWorkout({ type: "circuit", title: "Walk and circuit", durationMin: 45, estMinutes: 30, rounds: 2, exercises: [bench], cardio: { activity: "walk", minutes: 20 } });
     expect(said.ok && [said.workout.durationMin, said.workout.estMinutes]).toEqual([20, 45]);
   });
+  it("the whole length: kept only when said for it all, never the estimate and never the walk's minutes said again", () => {
+    const cardio = { activity: "walk", minutes: 20 };
+    const said = shapeWorkout({ type: "circuit", title: "Walk and circuit", durationMin: 45, estMinutes: 30, rounds: 2, exercises: [bench], cardio });
+    expect(said.ok && [said.workout.totalMin, said.workout.durationMin]).toEqual([45, 20]);
+    const none = shapeWorkout({ type: "strength", title: "Walk and bench", durationMin: null, estMinutes: 40, exercises: [bench], cardio });
+    expect(none.ok && none.workout.totalMin).toBeNull();
+    const echo = shapeWorkout({ type: "strength", title: "Walk and bench", durationMin: 20, estMinutes: 23, exercises: [bench], cardio });
+    expect(echo.ok && echo.workout.totalMin).toBeNull();
+    // Lifts alone or cardio alone: durationMin already is the whole length.
+    const lift = shapeWorkout({ type: "strength", title: "Bench", durationMin: 50, exercises: [bench], cardio: null });
+    expect(lift.ok && [lift.workout.totalMin, lift.workout.durationMin]).toEqual([null, 50]);
+    const run = shapeWorkout({ type: "cardio", title: "Run", durationMin: 30, exercises: [], cardio: { activity: "run", minutes: 30 } });
+    expect(run.ok && run.workout.totalMin).toBeNull();
+  });
   it("a reply of type cardio with lifts is still the lifts' type", () => {
     const r = shapeWorkout({ type: "cardio", title: "Run and bench", exercises: [bench], cardio: { activity: "run", minutes: 30 } });
     expect(r.ok && [r.workout.type, r.workout.cardio?.activity, r.workout.cardio?.label]).toEqual(["strength", "RUN", "Run"]);
@@ -90,6 +104,17 @@ describe("what Start logging saves", () => {
     const run = { ...w, type: "cardio" as const, title: "Run", durationMin: 30, estMinutes: 30, exercises: [], cardio: { activity: "RUN" as const, label: "Run", minutes: 30, distanceM: 3219 } };
     expect(quickSessionFrom(run, "2026-11-30")).toMatchObject({ durationMin: 30, activity: "RUN", distanceM: 3219, exercises: [] });
     expect(quickSessionFrom({ ...w, cardio: null }, "2026-11-30")).toMatchObject({ activity: null, distanceM: null });
+  });
+  it("mixed with a length said: the whole length beside the walk's minutes; the words as typed, trimmed and capped", () => {
+    const w = { type: "circuit" as const, title: "Walk and circuit", estMinutes: 45, durationMin: 20, totalMin: 45, rounds: 2, missingReps: false, prompt: "  45 minutes: walked 20 minutes, then 2 rounds  ", cardio: { activity: "WALK" as const, label: "Walk", minutes: 20, distanceM: null }, exercises: [{ exerciseId: "x1", name: "Lat Pulldown", asWritten: "lat pulldown", unit: "reps" as const, sets: [{ weight: 90, reps: 10 }] }] };
+    expect(quickSessionFrom(w, "2026-11-30")).toMatchObject({ durationMin: 20, totalMin: 45, activity: "WALK", promptText: "45 minutes: walked 20 minutes, then 2 rounds" });
+    expect(quickSessionFrom({ ...w, prompt: "x".repeat(2500) }, "2026-11-30").promptText).toHaveLength(2000);
+    // No length said: none kept (the estimate is not a fact). No words (an older client): nothing sent.
+    const est = quickSessionFrom({ ...w, totalMin: null, prompt: undefined }, "2026-11-30");
+    expect(est.totalMin).toBeNull();
+    expect("promptText" in est).toBe(false);
+    // Lifts alone: no whole length apart from durationMin, even if one came along.
+    expect(quickSessionFrom({ ...w, cardio: null, durationMin: 45 }, "2026-11-30")).toMatchObject({ durationMin: 45, totalMin: null });
   });
   it("cardio keeps its minutes; lifting only minutes that were said", () => {
     const base = { title: "Bike ride", rounds: null, missingReps: false };

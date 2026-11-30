@@ -27,6 +27,7 @@ import { heatmap, type HeatLevel } from "./heatmap";
 import { prsOverTime } from "./records";
 import { sessionMode, type DayMode } from "./mode";
 import { workOf, type Work } from "./work";
+import { sessionMinutes } from "@/lib/sessions/length";
 import type { HistorySession } from "./types";
 
 /** Under this many finished sessions, no grid ("Day one"). */
@@ -131,7 +132,7 @@ export function historyCalendar(
     id: s.id,
     title: opts.meta[s.id]?.title ?? "Workout",
     sets: s.sets.filter(isLoggedSet).length,
-    minutes: s.durationMin,
+    minutes: sessionMinutes(s),
     work: workOf(s),
     mode: sessionMode(s),
     record: recordSessions.has(s.id),

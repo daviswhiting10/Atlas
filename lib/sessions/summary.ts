@@ -1,11 +1,13 @@
 /**
  * A finished session's sets for the read-only summary (the athlete's Plan calendar and History, and the coach's chart on
- * the client page): each exercise with what was done, in the order it was done, plus the session's notes by author.
+ * the client page): each exercise with what was done, in the order it was done (cardio beside lifts first, with its minutes),
+ * plus the session's notes by author. `minutes` is the whole length when it was kept, else durationMin.
  * The caller decides whose it may be: `where` already carries the client (and workspace) check.
  */
 import { prisma } from "@/lib/db/client";
 import { displayName } from "@/lib/plan/catalog";
 import { loadSessionNotes } from "@/lib/sessions/notes";
+import { cardioRow, sessionMinutes } from "@/lib/sessions/length";
 import type { Prisma } from "@/app/generated/prisma/client";
 import type { SessionSummary } from "@/lib/actions/athlete";
 
@@ -16,6 +18,9 @@ export async function buildSessionSummary(where: Prisma.WorkoutLogWhereInput, at
       id: true,
       clientNotes: true,
       durationMin: true,
+      totalMin: true,
+      activity: true,
+      distanceM: true,
       date: true,
       sets: {
         where: { completed: true },
@@ -39,10 +44,12 @@ export async function buildSessionSummary(where: Prisma.WorkoutLogWhereInput, at
     byName.set(name, [...(byName.get(name) ?? []), text]);
   }
   const notes = (await loadSessionNotes([{ id: log.id, clientNotes: log.clientNotes }])).get(log.id)!;
+  // Cardio beside the lifts: its own row on top ("Walk 20 min"), under the session's whole length.
+  const cardio = cardioRow(log, log.sets.length);
   return {
-    lines: Array.from(byName, ([name, sets]) => ({ name, sets: sets.join(", ") })),
+    lines: [...(cardio ? [cardio] : []), ...Array.from(byName, ([name, sets]) => ({ name, sets: sets.join(", ") }))],
     setCount: log.sets.length,
-    minutes: log.durationMin,
+    minutes: sessionMinutes(log),
     date: log.date.toISOString().slice(0, 10),
     notes: [...(notes.coach ? [{ label: "Coach", text: notes.coach }] : []), ...(notes.athlete ? [{ label: athleteLabel, text: notes.athlete }] : [])],
   };

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { localDay } from "@/lib/athlete/sessions";
 import { isLoggedSet } from "@/lib/history/days";
+import { sessionMinutes } from "@/lib/sessions/length";
 import type { OffPlanSession } from "./off-plan";
 
 const DAY_MS = 86_400_000;
@@ -16,7 +17,7 @@ export async function loadOffPlanSessions({ clientId, workspaceId, timeZone, fro
     // A day in any timezone is within a day of the same UTC dates: read a day wider each side, then keep the exact days.
     where: { clientId, client: { workspaceId }, completedAt: { not: null }, assignedWorkoutId: null, date: { gte: at(from, -1), lt: at(to, 1) } },
     orderBy: [{ date: "asc" }, { id: "asc" }],
-    select: { id: true, date: true, title: true, durationMin: true, source: true, sets: { select: { reps: true, completed: true } } },
+    select: { id: true, date: true, title: true, durationMin: true, totalMin: true, source: true, sets: { select: { reps: true, completed: true } } },
   });
   return rows
     .map((r) => ({
@@ -24,7 +25,8 @@ export async function loadOffPlanSessions({ clientId, workspaceId, timeZone, fro
       day: localDay(r.date, timeZone),
       title: r.title ?? "Workout",
       href: r.source === "OFF_PLAN" ? `/workouts/new?session=${r.id}` : null,
-      minutes: r.durationMin,
+      // The whole length when kept (a walk beside lifts), as History shows it.
+      minutes: sessionMinutes(r),
       sets: r.sets.filter((s) => isLoggedSet({ ...s, exerciseId: null, weight: null })).length,
     }))
     .filter((s) => s.day >= from && s.day < to);

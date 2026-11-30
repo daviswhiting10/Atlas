@@ -64,6 +64,7 @@ describe.skipIf(!process.env.ATLAS_DB_TEST)("cardio from the prompt box, saved o
     expect(benchId).toBeTruthy();
     expect(r).toMatchObject({ source: "OFF_PLAN", title: "Walk and bench", durationMin: 20, activity: "WALK", distanceM: null, sets: [{ weight: 185, reps: 8, completed: true }] });
     expect(await prisma.workoutLog.count({ where: { clientId } })).toBe(1);
+    expect(await prisma.workoutLog.findUniqueOrThrow({ where: { id: mixedId }, select: { promptText: true, totalMin: true } })).toEqual({ promptText: null, totalMin: null });
     expect(sessionMode(history(r))).toBe("M");
     expect(workOf(history(r))).toMatchObject({ sets: 1, walkMin: 20, units: 3 });
   });
@@ -76,6 +77,50 @@ describe.skipIf(!process.env.ATLAS_DB_TEST)("cardio from the prompt box, saved o
     const r = await row(mixedId);
     expect(r).toMatchObject({ activity: "WALK", durationMin: 20 });
     expect(r.sets).toHaveLength(2);
+  });
+
+  it("45 minutes: walked 20, then lifts: the whole length and the words kept; durationMin is still the walk's", async () => {
+    const { logParsedWorkout } = await import("@/lib/actions/prompt-log");
+    const prompt = "45 minutes: walked 20 minutes, then bench 185x8";
+    const s = await logParsedWorkout({ ...mixed, totalMin: 45, estMinutes: 45, prompt: `  ${prompt} `, exercises: [{ ...mixed.exercises[0], exerciseId: benchId, name: `Benchtest ${tag}` }] }, today);
+    expect(s.ok).toBe(true);
+    const id = (s as { sessionId: string }).sessionId;
+    const kept = () => prisma.workoutLog.findUniqueOrThrow({ where: { id }, select: { promptText: true, totalMin: true, durationMin: true, activity: true } });
+    expect(await kept()).toEqual({ promptText: prompt, totalMin: 45, durationMin: 20, activity: "WALK" });
+
+    // The words come back only when asked for by name: not in an include (the coach's session API), not in the logger's load.
+    const coachShape = await prisma.workoutLog.findFirst({ where: { id }, include: { sets: true } });
+    expect(coachShape && "promptText" in coachShape).toBe(false);
+    expect(coachShape?.totalMin).toBe(45);
+    const { loadQuickSession } = await import("@/lib/actions/quick-log");
+    const loaded = await loadQuickSession({ sessionId: id });
+    expect(loaded).toMatchObject({ durationMin: 20, totalMin: 45, activity: "WALK" });
+    expect(JSON.stringify(loaded)).not.toContain("walked 20");
+
+    // The summary: the whole length, the walk on top with its minutes, then the lifts.
+    const { buildSessionSummary } = await import("@/lib/sessions/summary");
+    const sum = await buildSessionSummary({ id, clientId }, "You");
+    expect(sum).toMatchObject({ minutes: 45, setCount: 1, lines: [{ name: "Walk", sets: "20 min" }, { sets: "185×8" }] });
+    expect(JSON.stringify(sum)).not.toContain("walked 20");
+    // The Plan calendar's card for a session done off the plan: the same whole length.
+    const { loadOffPlanSessions } = await import("@/lib/plan/off-plan-load");
+    const cards = await loadOffPlanSessions({ clientId, workspaceId: ws, timeZone: "UTC", from: "2000-01-01", to: "2100-01-01" });
+    expect(cards.find((c) => c.id === id)).toMatchObject({ minutes: 45, sets: 1 });
+
+    // An edit never changes the words; the whole length only when sent.
+    const { saveQuickSession } = await import("@/lib/actions/quick-log");
+    const sets = [{ exerciseId: benchId, name: `Benchtest ${tag}`, sets: [{ weight: 185, reps: 8, band: null }] }];
+    expect((await saveQuickSession({ sessionId: id, date: today, title: "Walk and bench", durationMin: 20, promptText: "something else", exercises: sets })).ok).toBe(true);
+    expect(await kept()).toEqual({ promptText: prompt, totalMin: 45, durationMin: 20, activity: "WALK" });
+    expect((await saveQuickSession({ sessionId: id, date: today, title: "Walk and bench", durationMin: 20, totalMin: 50, exercises: sets })).ok).toBe(true);
+    expect(await kept()).toEqual({ promptText: prompt, totalMin: 50, durationMin: 20, activity: "WALK" });
+  });
+
+  it("a session logged by hand (no words) keeps none, and no whole length", async () => {
+    const { saveQuickSession } = await import("@/lib/actions/quick-log");
+    const s = await saveQuickSession({ date: today, title: "Bench", durationMin: 30, exercises: [{ exerciseId: benchId, name: `Benchtest ${tag}`, sets: [{ weight: 185, reps: 5, band: null }] }] });
+    expect(s.ok).toBe(true);
+    expect(await prisma.workoutLog.findUniqueOrThrow({ where: { id: (s as { sessionId: string }).sessionId }, select: { promptText: true, totalMin: true, durationMin: true } })).toEqual({ promptText: null, totalMin: null, durationMin: 30 });
   });
 
   it("30 minute run, 2 miles: a run with its minutes and distance, no sets", async () => {
