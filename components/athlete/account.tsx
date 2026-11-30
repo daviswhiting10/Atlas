@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { saveGuestAccount, setAccountPassword } from "@/lib/actions/account";
 import { Problem } from "@/components/auth/problem";
 import { PASSWORD_MIN } from "@/lib/password-rules";
@@ -19,6 +19,30 @@ export async function signInWithPassword(email: string, password: string): Promi
 
 export const inputClass =
   "h-[52px] w-full rounded-2xl border border-line-strong bg-dusk-raised px-4 text-[16px] text-ink outline-none transition-shadow placeholder:text-ink-mute focus:border-signal focus:shadow-[0_0_0_3px_rgba(124,199,189,0.18)]";
+
+/**
+ * A password field with a show/hide eye inside it (off by default: dots). It is drawn UNCONTROLLED (`value` only sets where it
+ * starts; `onChange` still reports every edit): a password manager that fills the field without an input event, then an
+ * edit elsewhere on the form, made a controlled field reset to empty ("Please fill out this field" over a field full of
+ * dots). The browser's own value is the truth; read it at submit (see the sign-in page).
+ */
+export function PasswordInput({ value, className, ...props }: Omit<React.ComponentProps<"input">, "type" | "defaultValue">) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="relative">
+      <input {...props} defaultValue={value as string | undefined} type={shown ? "text" : "password"} autoCapitalize="off" autoCorrect="off" spellCheck={false} className={cn(className ?? inputClass, "pr-12")} />
+      <button
+        type="button"
+        onClick={() => setShown((s) => !s)}
+        aria-label={shown ? "Hide password" : "Show password"}
+        aria-pressed={shown}
+        className="press absolute right-0 top-0 flex h-full min-h-11 w-12 items-center justify-center rounded-r-[inherit] text-ink-mute hover:text-ink"
+      >
+        {shown ? <EyeOff className="h-5 w-5" aria-hidden /> : <Eye className="h-5 w-5" aria-hidden />}
+      </button>
+    </div>
+  );
+}
 
 /** Email + password fields, shared by sign-up, sign-in and saving a guest account. */
 export function CredentialFields({
@@ -43,8 +67,7 @@ export function CredentialFields({
       </label>
       <label className="block">
         <span className="sr-only">Password</span>
-        <input
-          type="password"
+        <PasswordInput
           value={password}
           onChange={(e) => onPassword(e.target.value)}
           placeholder={newPassword ? `Password (${PASSWORD_MIN}+ characters)` : "Password"}
@@ -164,8 +187,7 @@ export function PasswordPanel({ email, hasPassword, className }: { email: string
           {/* Lets password managers file the new password under the right account. */}
           <input type="email" value={email} readOnly autoComplete="username" className="sr-only" tabIndex={-1} aria-hidden />
           {has && (
-            <input
-              type="password"
+            <PasswordInput
               value={current}
               onChange={(e) => setCurrent(e.target.value)}
               placeholder="Current password"
@@ -175,8 +197,7 @@ export function PasswordPanel({ email, hasPassword, className }: { email: string
               className={inputClass}
             />
           )}
-          <input
-            type="password"
+          <PasswordInput
             value={password}
             onChange={(e) => {
               setPassword(e.target.value);

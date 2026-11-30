@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { requestPasswordReset, resetPassword, setAccountPassword, snoozePasswordStep } from "@/lib/actions/account";
-import { inputClass, signInWithPassword } from "@/components/athlete/account";
+import { PasswordInput, inputClass, signInWithPassword } from "@/components/athlete/account";
 import { Problem } from "@/components/auth/problem";
 import { PASSWORD_MIN } from "@/lib/password-rules";
 
@@ -16,8 +16,7 @@ function NewPasswordInput({ value, onChange, autoFocus }: { value: string; onCha
   return (
     <label className="block">
       <span className="sr-only">New password</span>
-      <input
-        type="password"
+      <PasswordInput
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={`New password (${PASSWORD_MIN}+ characters)`}
@@ -26,7 +25,6 @@ function NewPasswordInput({ value, onChange, autoFocus }: { value: string; onCha
         maxLength={200}
         autoComplete="new-password"
         autoFocus={autoFocus}
-        className={inputClass}
       />
     </label>
   );
