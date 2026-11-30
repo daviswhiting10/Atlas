@@ -14,6 +14,8 @@ export function YouScreen({
   athlete,
   nutrition = false,
   challenges,
+  records,
+  programs,
   plan = null,
   base = "",
 }: {
@@ -24,6 +26,9 @@ export function YouScreen({
   challenges?: React.ReactNode;
   /** The plan in one card: its name, the goal in their words, and how far along they are. */
   plan?: YouPlan | null;
+  /** Records and finished programs (streamed in; moved here from Progress). */
+  records?: React.ReactNode;
+  programs?: React.ReactNode;
   /** "/demo" in the demo. */
   base?: string;
 }) {
@@ -57,6 +62,8 @@ export function YouScreen({
       )}
 
       {challenges}
+      {records}
+      {programs}
 
       {/* A guest's own plan is worth keeping. */}
       {athlete.isGuest && !athlete.isDemo && <SaveAccountPanel className="mt-6" />}

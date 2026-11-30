@@ -5,6 +5,8 @@ import { loadPlanSummary } from "@/lib/plan/summary";
 import { Suspense } from "react";
 import { GoalsAndChallenges } from "@/components/challenges/GoalsAndChallenges";
 import { YouScreen } from "@/components/athlete/YouScreen";
+import { YouRecords } from "@/components/athlete/YouRecords";
+import { YouPrograms } from "@/components/athlete/YouPrograms";
 import { activeGoalId } from "@/lib/goals/data";
 import { isCoached } from "@/lib/athlete/coached";
 import { nutritionEnabled } from "@/lib/nutrition/flag";
@@ -27,6 +29,8 @@ export default async function YouPage({ searchParams }: { searchParams: { goals?
       athlete={athlete}
       plan={plan}
       nutrition={nutritionEnabled()}
+      records={<Suspense fallback={null}><YouRecords /></Suspense>}
+      programs={<Suspense fallback={null}><YouPrograms clientId={athlete.clientId} /></Suspense>}
       challenges={athlete.isGuest && !athlete.isDemo ? undefined : <Suspense fallback={null}><GoalsAndChallenges clientId={athlete.clientId} canStart={canStart} /></Suspense>}
     />
   );

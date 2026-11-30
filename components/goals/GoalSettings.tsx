@@ -70,7 +70,7 @@ export function GoalSettings({ goalId, diet, actions }: { goalId: string; diet: 
         {confirmEnd ? (
           <div className="dusk-panel">
             <p className="text-[15px] font-medium text-dusk-text">End this goal?</p>
-            <p className="mt-1 text-[14px] leading-relaxed text-dusk-soft">It becomes a chapter. Your workouts stay as they are, and you can start it again later.</p>
+            <p className="mt-1 text-[14px] leading-relaxed text-dusk-soft">It becomes a program. Your workouts stay as they are, and you can start it again later.</p>
             <div className="mt-4 flex flex-wrap gap-2">
               <button type="button" disabled={pending} onClick={() => act(() => actions.endGoal({ goalId }))} className="dusk-button">
                 End it

@@ -6,7 +6,7 @@ import { ChapterView } from "@/components/goals/ChapterView";
 import { getAthlete } from "@/lib/athlete/data";
 import { loadGoal } from "@/lib/goals/data";
 
-export const metadata: Metadata = { title: "Chapter" };
+export const metadata: Metadata = { title: "Program" };
 
 /**
  * A finished goal, as a chapter. A running goal has no page of its own: everything about it,
