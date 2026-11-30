@@ -32,6 +32,7 @@ import { finishedTotals } from "./totals";
 import { loadCalendar } from "@/lib/history/load";
 import type { HistoryCalendar } from "@/lib/history/calendar";
 import { timedHasLoad, timedKind, type TimedKind } from "@/lib/plan/timed";
+import { needsWeight } from "@/lib/sessions/check-all";
 import { isTimedSet, setVolume } from "@/lib/sessions/volume";
 import { lastImplements, startImplements, type Bells } from "@/lib/exercises/implements";
 
@@ -360,6 +361,8 @@ export type LoggerExercise = {
   muscles: string[];
   role: string | null;
   loaded: boolean;
+  /** A blank weight is asked about before a tick (lib/sessions/check-all needsWeight). */
+  needsWeight: boolean;
   increment: number;
   unit: "reps" | "secs";
   /** For a timed exercise: a hold, steady cardio (a bike) or intervals. Null for reps. */
@@ -531,9 +534,8 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
     const increment = bodyweight ? 0 : cat?.inc ?? 5;
     // A timed exercise is a hold, steady cardio or intervals: that decides the first-time wording, and whether a weight field is shown.
     const kind = unit === "secs" ? timedKind(e.exercise.name, e.notes) : null;
-    const hasLoad =
-      unit !== "secs" ||
-      timedHasLoad({ name: e.exercise.name, equipment: e.exercise.equipment, tool: cat?.tool, prescribedWeight: prescribed.some((p) => typeof p.weight === "number" && p.weight > 0), everLoaded });
+    const prescribedWeight = prescribed.some((p) => typeof p.weight === "number" && p.weight > 0);
+    const hasLoad = unit !== "secs" || timedHasLoad({ name: e.exercise.name, equipment: e.exercise.equipment, tool: cat?.tool, prescribedWeight, everLoaded });
 
     const computed = nextTarget({
       last: lastSession?.sets ?? [],
@@ -584,6 +586,7 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
       muscles: cat?.muscles ?? ((e.exercise.primaryMuscles as string[] | null) ?? []),
       role: e.section,
       loaded: !bodyweight && hasLoad,
+      needsWeight: needsWeight({ loaded: !bodyweight && hasLoad, name: e.exercise.name, equipment: e.exercise.equipment, tool: cat?.tool, prescribedWeight, everWeighted: everLoaded }),
       timedKind: kind,
       increment,
       unit,

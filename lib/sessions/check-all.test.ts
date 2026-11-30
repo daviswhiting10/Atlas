@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { bulkConfirmText, bulkIndices, checkAllText, exerciseBulk, queueBulk, workoutBulk } from "./check-all";
+import { bulkConfirmText, bulkIndices, checkAllText, exerciseBulk, missingWeight, missingWeightText, needsWeight, queueBulk, setRanges, workoutBulk } from "./check-all";
 import { pendingKey, readPending } from "./pending";
 
 const mem = () => {
@@ -108,5 +108,83 @@ describe("both loggers", () => {
     expect(ui).not.toContain("lucide-react");
     expect(coach).toContain("max-[400px]:hidden");
     expect(coach).toContain("max-[380px]:hidden");
+  });
+});
+
+describe("a weighted lift is never ticked with a blank weight", () => {
+  type Ex = { name: string; needsWeight: boolean; w: Array<number | null | "band"> };
+  const blank = (ex: Ex, i: number) => ex.w[i] == null;
+  const bench: Ex = { name: "Bench Press", needsWeight: true, w: [null, null, null] };
+
+  it("a blank on a loaded lift is skipped and named; the other sets still tick", () => {
+    const row: Ex = { name: "Barbell Row", needsWeight: true, w: [135, null, 135] };
+    const out = missingWeight([{ ex: row, idx: [0, 1, 2] }], blank);
+    expect(out.groups).toEqual([{ ex: row, idx: [0, 2] }]);
+    expect(out.held).toEqual([{ ex: row, idx: [1] }]);
+    expect(out.message).toBe("Enter a weight for Barbell Row set 2 first");
+  });
+  it("every set blank: nothing ticks, and the line lists the range", () => {
+    const out = missingWeight([{ ex: bench, idx: [0, 1, 2] }], blank);
+    expect(out.groups).toEqual([]);
+    expect(out.message).toBe("Enter a weight for Bench Press sets 1–3 first");
+  });
+  it("BW (0) and a band on a loaded lift still tick", () => {
+    const dips: Ex = { name: "Dips", needsWeight: true, w: [0, "band", 25] };
+    expect(missingWeight([{ ex: dips, idx: [0, 1, 2] }], blank)).toEqual({ groups: [{ ex: dips, idx: [0, 1, 2] }], held: [], message: null });
+  });
+  it("a lift with no sign of a weight is unaffected by a blank", () => {
+    const plank: Ex = { name: "Plank", needsWeight: false, w: [null, null] };
+    expect(missingWeight([{ ex: plank, idx: [0, 1] }], blank)).toEqual({ groups: [{ ex: plank, idx: [0, 1] }], held: [], message: null });
+  });
+  it("the whole workout: the first lift is named, the others counted, and the rest tick", () => {
+    const plank: Ex = { name: "Plank", needsWeight: false, w: [null] };
+    const curl: Ex = { name: "Curl", needsWeight: true, w: [null, 20] };
+    const press: Ex = { name: "Press", needsWeight: true, w: [null] };
+    const out = missingWeight([{ ex: bench, idx: [0, 1, 2] }, { ex: plank, idx: [0] }, { ex: curl, idx: [0, 1] }, { ex: press, idx: [0] }], blank);
+    expect(out.groups).toEqual([{ ex: plank, idx: [0] }, { ex: curl, idx: [1] }]);
+    expect(out.message).toBe("Enter a weight for Bench Press sets 1–3 and 2 more exercises first");
+    expect(missingWeightText([{ name: "Bench Press", idx: [0] }, { name: "Curl", idx: [0] }])).toBe("Enter a weight for Bench Press set 1 and 1 more exercise first");
+  });
+  it("asks only where there is a sign of a weight", () => {
+    const lift = (name: string, equipment: string | null, more: Partial<Parameters<typeof needsWeight>[0]> = {}) =>
+      needsWeight({ loaded: true, name, equipment, prescribedWeight: false, everWeighted: false, ...more });
+    // Named or equipped as weighted.
+    expect(lift("Barbell Bench Press", "other")).toBe(true);
+    expect(lift("Incline Press", "dumbbell")).toBe(true);
+    expect(lift("Lat Pulldown", "cable")).toBe(true);
+    expect(lift("Leg Press", "machine")).toBe(true);
+    expect(lift("Goblet Squat", "kettlebells")).toBe(true);
+    expect(lift("EZ-Bar Curl", "other")).toBe(true);
+    expect(lift("Trap Bar Deadlift", null)).toBe(true);
+    expect(lift("Smith Squat", "other")).toBe(true);
+    expect(lift("Plate Front Raise", "other")).toBe(true);
+    expect(lift("Row", "other", { tool: "cable" })).toBe(true);
+    // A weight prescribed, or logged before.
+    expect(lift("Hip Thrust", "other", { prescribedWeight: true })).toBe(true);
+    expect(lift("Bench", "other", { everWeighted: true })).toBe(true);
+    // No sign: bodyweight work with a custom equipment label, and things that aren't free weights.
+    for (const [n, e] of [["Bird Dog", "other"], ["Scapular Wall Slides", "other"], ["Depth Drop", "other"], ["Push up on bar", "other"], ["Sled Push", "sled"], ["Band Pull-Apart", "bands"], ["Med Ball Slam", "medicine ball"], ["Farmer Carry", "other"], ["Template Lunge", null]] as Array<[string, string | null]>)
+      expect(lift(n, e)).toBe(false);
+    // No weight field: never asked, whatever the name says.
+    expect(needsWeight({ loaded: false, name: "Barbell Hold", equipment: "barbell", prescribedWeight: true, everWeighted: true })).toBe(false);
+  });
+  it("set ranges read as words", () => {
+    expect(setRanges([1])).toBe("set 2");
+    expect(setRanges([0, 1, 2])).toBe("sets 1–3");
+    expect(setRanges([0, 2, 3])).toBe("sets 1, 3–4");
+    expect(setRanges([3, 0])).toBe("sets 1, 4");
+  });
+  it("both loggers guard the single tick, Check all and Mark remaining with it", () => {
+    for (const f of ["components/athlete/WorkoutLogger.tsx", "app/(dashboard)/clients/[id]/log/WorkoutLogger.tsx"]) {
+      const src = readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
+      expect(src).toMatch(/function checkBulk[\s\S]{0,200}missingWeight\(all,/);
+      expect(src).toMatch(/function bulkOne[\s\S]{0,400}checkBulk\(/);
+      expect(src).toMatch(/function bulkAll[\s\S]{0,500}checkBulk\(groups\)/);
+      expect(src).toContain("missingWeight([{ ex, idx: [");
+      expect(src).toContain("if (groups.length && !checkBulk(groups)) return;");
+      // The one line offers BW; unticking never goes through it.
+      expect(src).toContain('label: "Log as bodyweight"');
+      expect(src).not.toMatch(/mode === "uncheck"[^\n]*checkBulk/);
+    }
   });
 });
