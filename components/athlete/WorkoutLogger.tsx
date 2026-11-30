@@ -556,12 +556,30 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     return mine.weight != null ? `${mine.weight} lb` : ex.unit === "secs" ? formatClock(mine.reps) : `${mine.reps} reps`;
   }
 
-  /** Ticking in bulk: a weighted lift's set with no weight is held back and named in one line; the rest go through applyBulk. False when any was held. */
+  const blankWeight = (ex: LoggerExercise, i: number) => (setsRef.current[ex.aweId] ?? ex.sets)[i]?.weight == null;
+  /** Ticking in bulk: a weighted lift's set with no weight is held back and asked about in one line; the rest go through applyBulk. False when any was held. */
   function checkBulk(all: Array<{ ex: LoggerExercise; idx: number[] }>): boolean {
-    const held = missingWeight(all, (ex, i) => (setsRef.current[ex.aweId] ?? ex.sets)[i]?.weight == null);
-    if (held.message) toast(held.message);
-    if (held.groups.length) applyBulk(held.groups, "check");
-    return !held.message;
+    const out = missingWeight(all, blankWeight);
+    if (out.message) askWeight(out.message, out.held);
+    if (out.groups.length) applyBulk(out.groups, "check");
+    return !out.message;
+  }
+  /** "Enter a weight for Bench Press sets 1–3 first", with one tap to log them as bodyweight (BW is weight 0, as the switch sets it) and tick them. */
+  function askWeight(message: string, held: Array<{ ex: LoggerExercise; idx: number[] }>) {
+    toast(message, {
+      action: {
+        label: "Log as bodyweight",
+        onClick: () => {
+          // Only what is still open and still blank: a weight typed or a tick made since the ask wins.
+          const groups = held.map(({ ex, idx }) => ({ ex, idx: idx.filter((i) => blankWeight(ex, i) && !(setsRef.current[ex.aweId] ?? ex.sets)[i]?.done) })).filter((g) => g.idx.length > 0);
+          if (groups.length === 0) return;
+          const next = { ...setsRef.current };
+          for (const { ex, idx } of groups) next[ex.aweId] = (setsRef.current[ex.aweId] ?? ex.sets).map((x, j) => (idx.includes(j) ? { ...x, weight: 0 } : x));
+          apply(next);
+          applyBulk(groups, "check");
+        },
+      },
+    });
   }
 
   /**
@@ -639,8 +657,8 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
       return;
     }
     // A weighted lift needs a weight (or BW) before it's ticked: a blank would be next session's target too.
-    const noWeight = done ? missingWeight([{ ex, idx: [i] }], () => s.weight == null).message : null;
-    if (noWeight) return void toast(noWeight);
+    const noWeight = done ? missingWeight([{ ex, idx: [i] }], () => s.weight == null) : null;
+    if (noWeight?.message) return void askWeight(noWeight.message, noWeight.held);
     // The server's state before the screen first changes it (for a rollback if a save fails).
     const key0 = `${ex.aweId}:${s.setNumber}`;
     clearStuck(key0);

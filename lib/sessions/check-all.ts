@@ -70,23 +70,35 @@ export function missingWeightText(missing: Array<{ name: string; idx: number[] }
   return `Enter a weight for ${missing[0].name} ${setRanges(missing[0].idx)}${more > 0 ? ` and ${more} more ${more === 1 ? "exercise" : "exercises"}` : ""} first`;
 }
 
+const WEIGHTED = /barbell|dumbbell|kettlebell|cable|machine|ez[- ]?bar|trap bar|hex bar|smith|\bplates?\b/i;
+
+/**
+ * Whether a blank weight is asked about before a tick. Only on a lift with a weight field (`loaded`), and only when
+ * something says it takes a weight: one is prescribed, this client has logged it with one, or its name, equipment or
+ * catalog tool names a barbell, dumbbell, kettlebell, cable or machine. A Bird Dog with equipment "other" is never asked.
+ */
+export function needsWeight(o: { loaded: boolean; name: string; equipment?: string | null; tool?: string | null; prescribedWeight: boolean; everWeighted: boolean }): boolean {
+  if (!o.loaded) return false;
+  return o.prescribedWeight || o.everWeighted || WEIGHTED.test(`${o.name} ${o.equipment ?? ""} ${o.tool ?? ""}`);
+}
+
 /**
  * A tick never saves a weighted lift with no weight (it would read back as bodyweight, and the next session's
- * target would be blank too). Of the sets about to be ticked, those on a loaded lift whose weight is `blank` are
- * held back and named in `message`; `groups` is what still ticks. Bodyweight (BW or 0), band sets and unloaded
- * lifts (conditioning, mobility, timed) are not blank or not loaded, so they tick as before.
+ * target would be blank too). Of the sets about to be ticked, those on a lift that `needsWeight` whose weight is
+ * `blank` are held back: listed in `held` and named in `message`; `groups` is what still ticks. BW, band sets and
+ * lifts with no sign of a weight tick as before.
  */
-export function missingWeight<E extends { name: string; loaded?: boolean }>(
+export function missingWeight<E extends { name: string; needsWeight?: boolean }>(
   groups: Array<{ ex: E; idx: number[] }>,
   blank: (ex: E, i: number) => boolean
-): { groups: Array<{ ex: E; idx: number[] }>; message: string | null } {
-  const missing: Array<{ name: string; idx: number[] }> = [];
+): { groups: Array<{ ex: E; idx: number[] }>; held: Array<{ ex: E; idx: number[] }>; message: string | null } {
+  const held: Array<{ ex: E; idx: number[] }> = [];
   const rest = groups
     .map(({ ex, idx }) => {
-      const held = ex.loaded ? idx.filter((i) => blank(ex, i)) : [];
-      if (held.length) missing.push({ name: ex.name, idx: held });
-      return { ex, idx: held.length ? idx.filter((i) => !held.includes(i)) : idx };
+      const out = ex.needsWeight ? idx.filter((i) => blank(ex, i)) : [];
+      if (out.length) held.push({ ex, idx: out });
+      return { ex, idx: out.length ? idx.filter((i) => !out.includes(i)) : idx };
     })
     .filter((g) => g.idx.length > 0);
-  return { groups: rest, message: missing.length ? missingWeightText(missing) : null };
+  return { groups: rest, held, message: held.length ? missingWeightText(held.map((h) => ({ name: h.ex.name, idx: h.idx }))) : null };
 }

@@ -782,8 +782,8 @@ export default function WorkoutLogger({
     const nowDone = !entry.completed;
     // A weighted lift needs a weight (or BW, or a band) before it's ticked: a blank would save as bodyweight.
     const ex = exercises.find((e) => e.aweId === aweId);
-    const noWeight = nowDone && ex ? missingWeight([{ ex, idx: [idx] }], () => noLoad(entry)).message : null;
-    if (noWeight) return void toast(noWeight);
+    const noWeight = nowDone && ex ? missingWeight([{ ex, idx: [idx] }], () => noLoad(entry)) : null;
+    if (noWeight?.message) return void askWeight(noWeight.message, noWeight.held);
     noteServer(entry);
     clearStuck(entry.uid);
     // Only this set's tick changes (nothing carried forward), and the ref changes with it, so a
@@ -910,10 +910,24 @@ export default function WorkoutLogger({
   const [confirmAll, setConfirmAll] = useState<{ mode: BulkMode; count: number } | null>(null);
   /** Ticking in bulk: a weighted lift's set with no weight is held back and named in one line; the rest go through applyBulk. False when any was held. */
   function checkBulk(all: Array<{ ex: LoggerExercise; idx: number[] }>): boolean {
-    const held = missingWeight(all, (ex, i) => noLoad(exStateRef.current[ex.aweId]?.sets[i]));
-    if (held.message) toast(held.message);
-    if (held.groups.length) applyBulk(held.groups, "check");
-    return !held.message;
+    const out = missingWeight(all, (ex, i) => noLoad(exStateRef.current[ex.aweId]?.sets[i]));
+    if (out.message) askWeight(out.message, out.held);
+    if (out.groups.length) applyBulk(out.groups, "check");
+    return !out.message;
+  }
+  /** "Enter a weight for Bench Press sets 1–3 first", with one tap to mark them BW (as the BW switch does) and tick them. */
+  function askWeight(message: string, held: Array<{ ex: LoggerExercise; idx: number[] }>) {
+    toast(message, {
+      action: {
+        label: "Log as bodyweight",
+        onClick: () => {
+          // Only what is still open and still blank: a weight typed or a tick made since the ask wins.
+          const groups = held.map(({ ex, idx }) => ({ ex, idx: idx.filter((i) => { const e = exStateRef.current[ex.aweId]?.sets[i]; return noLoad(e) && !e?.completed; }) })).filter((g) => g.idx.length > 0);
+          for (const { ex, idx } of groups) for (const i of idx) setSet(ex.aweId, exStateRef.current[ex.aweId].sets[i].uid, { isBodyweight: true, isBand: false, weight: "" });
+          if (groups.length) applyBulk(groups, "check");
+        },
+      },
+    });
   }
   function applyBulk(groups: Array<{ ex: LoggerExercise; idx: number[] }>, mode: BulkMode) {
     const done = mode === "check";

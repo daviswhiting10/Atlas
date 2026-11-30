@@ -12,6 +12,7 @@ import { addedOffer } from "@/lib/sessions/added-store";
 import { startImplements, type Bells } from "@/lib/exercises/implements";
 import { CATALOG_BY_SLUG } from "@/lib/plan/catalog";
 import { timedHasLoad } from "@/lib/plan/timed";
+import { needsWeight } from "@/lib/sessions/check-all";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -55,8 +56,8 @@ export type LoggerExercise = {
   suggestion: ProgressionSuggestion;
   /** A dumbbell or kettlebell: what a new set starts at (2 = per hand), from the client's last choice or the catalog. Null otherwise. */
   implements: Bells | null;
-  /** A weighted lift (the athlete logger's rule, lib/athlete/data.ts): a set with no weight isn't ticked. */
-  loaded: boolean;
+  /** A blank weight is asked about before a tick (lib/sessions/check-all needsWeight; the athlete logger's rule). */
+  needsWeight: boolean;
   /** What the movement looks like, when the library has it. */
   picture: Picture | null;
 };
@@ -311,14 +312,14 @@ export default async function LogPage({
 
       const section = awe.section ?? sourceSectionByOrder.get(awe.order) ?? null;
 
-      // Weighted or not, decided as the athlete's logger does (lib/athlete/data.ts).
+      // Asked for a weight or not, decided as the athlete's logger does (lib/athlete/data.ts).
       const cat = CATALOG_BY_SLUG[awe.exercise.slug];
-      const everLoaded = [...lastSets, ...(prevWorkoutSetsByExercise[awe.exerciseId] ?? [])].some((x) => (x.weight ?? 0) > 0);
+      const everWeighted = lastTime.weighted.has(awe.exerciseId) || (prevWorkoutSetsByExercise[awe.exerciseId] ?? []).some((x) => (x.weight ?? 0) > 0);
       const prescribedWeight = prescribedSets.some((p) => typeof p.weight === "number" && p.weight > 0);
-      const bodyweight = cat ? cat.tool === "bodyweight" : /body ?only|bodyweight|n\/?a/i.test(awe.exercise.equipment) && !everLoaded;
+      const bodyweight = cat ? cat.tool === "bodyweight" : /body ?only|bodyweight|n\/?a/i.test(awe.exercise.equipment) && !everWeighted;
       const loaded =
         !bodyweight &&
-        (prescribedSets[0]?.unit !== "secs" || timedHasLoad({ name: awe.exercise.name, equipment: awe.exercise.equipment, tool: cat?.tool, prescribedWeight, everLoaded }));
+        (prescribedSets[0]?.unit !== "secs" || timedHasLoad({ name: awe.exercise.name, equipment: awe.exercise.equipment, tool: cat?.tool, prescribedWeight, everLoaded: everWeighted }));
 
       return {
         aweId: awe.id,
@@ -333,7 +334,7 @@ export default async function LogPage({
         lastNote,
         suggestion,
         implements: startImplements(awe.exercise, lastTime.implements.get(awe.exerciseId)),
-        loaded,
+        needsWeight: needsWeight({ loaded, name: awe.exercise.name, equipment: awe.exercise.equipment, tool: cat?.tool, prescribedWeight, everWeighted }),
         picture: own.get(awe.exerciseId) ?? pictureFor({ name: awe.exercise.name, gifUrl: awe.exercise.gifUrl }),
       };
     });
