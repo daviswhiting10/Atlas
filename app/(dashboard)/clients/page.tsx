@@ -38,7 +38,7 @@ type Client = {
   fullName: string;
   email: string | null;
   phone: string | null;
-  /** Set once she has a login of her own. */
+  /** Set once they have a login of their own. */
   userId?: string | null;
   status: "PROSPECT" | "ACTIVE" | "AT_RISK" | "CHURNED";
   primaryGoal: string | null;
@@ -47,7 +47,7 @@ type Client = {
   _count: { sessionNotes: number; programAssignments: number; workoutLogs?: number };
   /** The latest finished session (at most one). */
   workoutLogs?: Array<{ date: string }>;
-  /** Workouts done of those planned in her plan's current week. */
+  /** Workouts done of those planned in their plan's current week. */
   thisWeek?: { done: number; planned: number } | null;
 };
 
@@ -128,7 +128,7 @@ export default function ClientsPage() {
   }
 
   // When the first try of "Add" left the phone and no answer came back, the client may exist already: before trying
-  // again, look for her (same name and email, made since that try) instead of adding a second copy.
+  // again, look for them (same name and email, made since that try) instead of adding a second copy.
   const firstTry = useRef<number | null>(null);
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -151,7 +151,7 @@ export default function ClientsPage() {
         newClient = await res.json();
       }
     } catch {
-      // No connection (or no answer). What she typed stays in the form.
+      // No connection (or no answer). What they typed stays in the form.
       toast.error(NO_CONNECTION);
       return;
     }
@@ -206,7 +206,7 @@ export default function ClientsPage() {
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
                     placeholder="jane@email.com"
                   />
-                  {/* A slip like ".con" locks her out later (she signs in with this address): one tap to fix it. */}
+                  {/* A slip like ".con" locks them out later (they sign in with this address): one tap to fix it. */}
                   {emailTypo(form.email) && (
                     <button type="button" onClick={() => setForm({ ...form, email: emailTypo(form.email)! })} className="press inline-flex min-h-11 items-center text-sm font-medium text-ink-soft underline underline-offset-4 hover:text-ink">
                       Did you mean {emailTypo(form.email)}?
@@ -338,7 +338,7 @@ export default function ClientsPage() {
                         </div>
                       </div>
                       <div className="flex items-center gap-4">
-                        {/* When she last logged ("Logged today" in teal) and the plan week so far (3/4), on a phone too. */}
+                        {/* When they last logged ("Logged today" in teal) and the plan week so far (3/4), on a phone too. */}
                         {(() => {
                           const last = lastLogged(client.workoutLogs?.[0]?.date);
                           if (!last && !client.thisWeek) return null;

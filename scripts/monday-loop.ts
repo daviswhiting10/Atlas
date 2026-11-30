@@ -2,8 +2,8 @@
  * Smoke test of Monday's loop, on a production build, against the local Postgres (or dev-sessions with --db neon), with
  * throwaway users that are deleted afterwards.
  *
- *   coach creates a client with a plan (one exercise has no weight) -> invites her -> she sets a password (a simple one,
- *   through "Use it anyway") -> signs out -> signs in with email and password -> the plan is there -> she logs sets against
+ *   coach creates a client with a plan (one exercise has no weight) -> invites them -> they set a password (a simple one,
+ *   through "Use it anyway") -> signs out -> signs in with email and password -> the plan is there -> they log sets against
  *   per-set targets, reorders, finishes online, and again offline -> the coach's roster, Log session tab (the row opens the logger), client page,
  *   latest-session card and Week tab show it. A second client signs in with no plan and the coach assigns one afterwards.
  *
@@ -49,8 +49,8 @@ const SIMPLE_PASSWORD = "lowercaseonlyletters"; // one kind of character: the wa
 const STEPS = [
   "setup: throwaway coach and workspace (database)",
   "coach signs in with a password",
-  "coach adds a client (API) and builds her plan: one exercise has no weight, one has per-set targets",
-  "coach invites her (the link comes back to the coach)",
+  "coach adds a client (API) and builds their plan: one exercise has no weight, one has per-set targets",
+  "coach invites them (the link comes back to the coach)",
   "client opens the invite link and continues",
   "client sets a simple password: warned, then Use it anyway",
   "client signs out",
@@ -263,7 +263,7 @@ async function main() {
     return aws.length;
   }
 
-  /** Sign a client in from an invite link and get her to Today (optionally through a password). */
+  /** Sign a client in from an invite link and get them to Today (optionally through a password). */
   async function openInvite(phone: Phone, link: string) {
     await phone.nav(link, 3500);
     await phone.tap("button", "Continue", 3500);
@@ -491,7 +491,7 @@ async function main() {
       await coach.nav(`/clients/${clientId}`, 4000);
       const card = await coach.ev<string>(`(()=>{const s=document.querySelector('section[aria-label="Latest session"]');return s?s.innerText.replace(/\\n+/g,' | '):''})()`);
       if (!card) throw new Error("no Latest session card");
-      // She finished it from her own Finish button. The marker shows only for sessions finished on or after the day the
+      // They finished it from their own Finish button. The marker shows only for sessions finished on or after the day the
       // loggedBy fix ships (lib/coach/finished-by.ts); before that day it must not show at all.
       const { FINISHED_BY_RELIABLE_FROM } = await import("@/lib/coach/finished-by");
       const expectMarks = Date.now() >= FINISHED_BY_RELIABLE_FROM.getTime();
@@ -516,7 +516,7 @@ async function main() {
       return `3/4 this week · ${week.slice(0, 80)}`;
     }, () => coach.shot("client-week-tab"));
 
-    // The late plan: she is signed in before any plan exists.
+    // The late plan: they are signed in before any plan exists.
     await must(STEPS[16], async () => {
       const made = await coach.ev<{ id?: string }>(`fetch('/api/clients',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fullName:'Monday Late Client',email:${JSON.stringify(lateEmail)},status:'ACTIVE'})}).then(r=>r.json())`);
       if (!made.id) throw new Error("late client not created");
@@ -531,15 +531,15 @@ async function main() {
       }
       await late.nav("/today", 3000);
       const before = await late.text(300);
-      if (/Start/.test(before)) throw new Error("she already has a plan before it was assigned");
+      if (/Start/.test(before)) throw new Error("they already have a plan before it was assigned");
       await buildPlan(lateId, `Monday loop late plan ${tag}`);
       const t0 = Date.now();
-      // She switches back to the app: no tap, no reload.
+      // They switch back to the app: no tap, no reload.
       await late.ev(`window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'))`);
       let how = "";
       try {
         await late.until(`/Upper A|Lower A|Upper B|Lower B/.test(document.body.innerText)`, 25000, 500);
-        how = `appeared ${Math.round((Date.now() - t0) / 100) / 10} s after she came back to the app`;
+        how = `appeared ${Math.round((Date.now() - t0) / 100) / 10} s after they came back to the app`;
       } catch {
         await late.nav("/today", 3000);
         if (!/Upper A|Lower A|Upper B|Lower B/.test(await late.text(400))) throw new Error("the plan is not on Today even after a reload");

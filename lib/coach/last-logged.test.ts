@@ -17,7 +17,7 @@ describe("lastLogged", () => {
   it("shows the year when it isn't this one", () => {
     expect(lastLogged("2025-03-02T18:00:00Z", NOW, TZ)?.label).toBe("Mar 2, 2025");
   });
-  it("is nothing when she has never logged, or the date is junk", () => {
+  it("is nothing when they have never logged, or the date is junk", () => {
     expect(lastLogged(null, NOW, TZ)).toBeNull();
     expect(lastLogged("nope", NOW, TZ)).toBeNull();
   });

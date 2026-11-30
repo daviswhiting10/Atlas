@@ -2,7 +2,7 @@
  * Built-in goal templates. They live in code (versioned in git) rather than in
  * a table; a goal copies the rules when it starts.
  *
- * 75 Hard is Andy Frisella's challenge and is kept to his rules: nobody adds, drops or loosens a rule. The one
+ * 75 Hard is Andy Frisella's challenge and is kept to its rules: nobody adds, drops or loosens a rule. The one
  * thing a person writes is what their diet is (the diet rule's `detail`).
  */
 

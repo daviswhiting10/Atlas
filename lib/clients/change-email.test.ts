@@ -40,7 +40,7 @@ beforeEach(() => {
 });
 
 describe("changeClientEmail", () => {
-  it("corrects the client AND her login together, keeping her password; old links for the old address stop working", async () => {
+  it("corrects the client AND their login together, keeping their password; old links for the old address stop working", async () => {
     expect(await changeClientEmail("c1", "w1", "  Will@iCloud.com ")).toEqual({ ok: true, changed: true });
     expect(db.clients[0].email).toBe("will@icloud.com");
     expect(db.users[0]).toEqual({ id: "u1", email: "will@icloud.com", passwordHash: "kept", role: "CLIENT" });
@@ -56,7 +56,7 @@ describe("changeClientEmail", () => {
     expect(await changeClientEmail("c1", "w1", "not an email")).toMatchObject({ ok: false, status: 400 });
     expect(db.users[0].email).toBe("will@icloud.con");
   });
-  it("a client without a login: only her record changes (and it may be cleared)", async () => {
+  it("a client without a login: only their record changes (and it may be cleared)", async () => {
     db.clients[0].userId = null;
     expect(await changeClientEmail("c1", "w1", "new@x.com")).toEqual({ ok: true, changed: true });
     expect(db.clients[0].email).toBe("new@x.com");

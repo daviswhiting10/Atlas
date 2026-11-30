@@ -31,7 +31,7 @@ export const PATCH = withWorkspace<{ id: string }>(
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
     }
     const { reachOutDate, email, ...rest } = parsed.data;
-    // The email goes through its own path: if she has a login, it changes too (or the change is refused).
+    // The email goes through its own path: if they have a login, it changes too (or the change is refused).
     if (email !== undefined) {
       const changed = await changeClientEmail(id, workspaceId, email);
       if (!changed.ok) return NextResponse.json({ error: changed.error }, { status: changed.status });
@@ -46,5 +46,5 @@ export const PATCH = withWorkspace<{ id: string }>(
   }
 );
 
-// Deleting a client: POST /api/clients/[id]/erase (deletes her for good, with a confirm sheet first). The old
+// Deleting a client: POST /api/clients/[id]/erase (deletes them for good, with a confirm sheet first). The old
 // hide-only DELETE here is gone.

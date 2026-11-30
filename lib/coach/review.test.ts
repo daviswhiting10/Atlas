@@ -23,7 +23,7 @@ describe("judgeSet", () => {
     expect(judgeSet(plan(70, 6, 10), done(65, 8))).toBe("short");
     expect(judgeSet(plan(null, 8, 12), done(null, 7))).toBe("short");
   });
-  it("heavier but under the rep floor is met: she traded reps for weight", () => {
+  it("heavier but under the rep floor is met: they traded reps for weight", () => {
     expect(judgeSet(plan(70, 6, 10), done(80, 5))).toBe("met");
   });
   it("lighter and over the top is short, not a beat", () => {
@@ -66,7 +66,7 @@ describe("reviewSession: each set against its own prescription", () => {
     expect(r.planned).toBe(5);
     expect(r.onPlan).toBe(2);
   });
-  it("ignores sets she added beyond the plan", () => {
+  it("ignores sets they added beyond the plan", () => {
     const r = reviewSession([ex([[1, 95, 6], [2, 105, 6], [3, 115, 6], [4, 115, 6]])]);
     expect(r.planned).toBe(3);
   });

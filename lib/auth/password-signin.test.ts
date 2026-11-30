@@ -25,24 +25,24 @@ beforeEach(() => {
 
 describe("set a password, sign out, sign in with email and password (regression: the invited client who couldn't get back in)", () => {
   it("works end to end, with the email typed in any case or spacing, from any browser", async () => {
-    // An invited client, signed in by her link, with no password yet.
+    // An invited client, signed in by their link, with no password yet.
     addUser({ id: "u1", email: "will@icloud.com", role: "CLIENT", createdAt: new Date("2026-11-21T04:56:58Z") });
     env.session = { user: { id: "u1", role: "CLIENT" } };
 
-    // 1. She sets a password. The hash is written, and it really is her password.
+    // 1. They set a password. The hash is written, and it really is their password.
     expect(await setAccountPassword({ password: PASSWORD })).toEqual({ ok: true });
     const hash = db.users.get("u1")!.passwordHash;
     expect(hash).not.toBeNull();
     expect(await verifyPassword(PASSWORD, hash!)).toBe(true);
 
-    // 2. She signs out (no session: a different browser or a fresh one behaves the same; nothing comes from cookies).
+    // 2. They sign out (no session: a different browser or a fresh one behaves the same; nothing comes from cookies).
     env.session = null;
 
-    // 3. She signs in with her email and that password.
+    // 3. They sign in with their email and that password.
     expect(await passwordSignIn({ email: "  Will@iCloud.com ", password: PASSWORD }, headers())).toMatchObject({ id: "u1", email: "will@icloud.com", role: "CLIENT" });
 
     // A wrong password, or an address with a typo, is refused (the same answer either way).
-    expect(await passwordSignIn({ email: "will@icloud.com", password: "not her password" }, headers())).toBeNull();
+    expect(await passwordSignIn({ email: "will@icloud.com", password: "not their password" }, headers())).toBeNull();
     expect(await passwordSignIn({ email: "will@icloud.con", password: PASSWORD }, headers())).toBeNull();
   });
 });

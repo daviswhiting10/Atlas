@@ -1,6 +1,6 @@
 /**
- * A coach's client keeps the plan as the coach wrote it: from the athlete app she can't add or remove
- * workouts and exercises, change targets or the lighter weeks, or overwrite the coach's notes. She can still swap an exercise.
+ * A coach's client keeps the plan as the coach wrote it: from the athlete app they can't add or remove
+ * workouts and exercises, change targets or the lighter weeks, or overwrite the coach's notes. They can still swap an exercise.
  * Someone who makes their own plan can restructure it.
  *
  * Runs against a dev database only:

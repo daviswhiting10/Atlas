@@ -47,7 +47,7 @@ export type MainLift = { name: string; loaded: boolean; /** Oldest first, at mos
 
 /**
  * The main lifts' lines: for each lift the plan leads its workouts with, its estimated max (reps for bodyweight work)
- * over her counted sessions. Lighter weeks are left out (they are expected to dip), and a lift needs two sessions.
+ * over their counted sessions. Lighter weeks are left out (they are expected to dip), and a lift needs two sessions.
  * In the order the plan lists them, at most `max`.
  */
 export function mainLifts(exercises: Array<{ exerciseId: string; name: string; loaded: boolean; series: SeriesPoint[] }>, mainIds: string[], max = 4): MainLift[] {

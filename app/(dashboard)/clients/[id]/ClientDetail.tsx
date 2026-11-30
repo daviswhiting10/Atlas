@@ -106,7 +106,7 @@ function localDate(dateStr: string): Date {
  */
 type View = "progress" | "sessions" | "plan" | "notes";
 
-export function ClientDetail({ week, progress, history, report, latest, access, initial, glance }: { /** The last 30 days and a few numbers, above the fold. */ glance?: React.ReactNode; /** Invited, opened, password set: where the client is with the app. */ access?: LoginStatus | null; /** A row that opens the latest progress report (nothing until a block has finished). */ report?: React.ReactNode; /** The latest finished session, judged against the plan (nothing until she has finished one). */ latest?: React.ReactNode; /** The week so far and the main lifts, shown above the progress charts on the first tab (null: nothing to show yet). */ week?: React.ReactNode; /** null: nothing to chart yet. */ progress: React.ReactNode; /** The History calendar, on top of Sessions. */ history?: React.ReactNode; /** The client, loaded with the page. */ initial?: unknown }) {
+export function ClientDetail({ week, progress, history, report, latest, access, initial, glance }: { /** The last 30 days and a few numbers, above the fold. */ glance?: React.ReactNode; /** Invited, opened, password set: where the client is with the app. */ access?: LoginStatus | null; /** A row that opens the latest progress report (nothing until a block has finished). */ report?: React.ReactNode; /** The latest finished session, judged against the plan (nothing until they have finished one). */ latest?: React.ReactNode; /** The week so far and the main lifts, shown above the progress charts on the first tab (null: nothing to show yet). */ week?: React.ReactNode; /** null: nothing to chart yet. */ progress: React.ReactNode; /** The History calendar, on top of Sessions. */ history?: React.ReactNode; /** The client, loaded with the page. */ initial?: unknown }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [client, setClient] = useState<Client | null>(() => (initial as Client | undefined) ?? null);
@@ -140,7 +140,7 @@ export function ClientDetail({ week, progress, history, report, latest, access, 
       .finally(() => setLoading(false));
   }, [id, initial]);
 
-  /** A corrected email: her record, and her login if she has one, change together (or it's refused). */
+  /** A corrected email: their record, and their login if they have one, change together (or it's refused). */
   async function saveEmail(email: string): Promise<string | null> {
     const res = await fetch(`/api/clients/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
     const body = await res.json().catch(() => ({}));
@@ -303,7 +303,7 @@ export function ClientDetail({ week, progress, history, report, latest, access, 
         </div>
       )}
 
-      {confirmInvite && <InviteConfirm email={client.email} onConfirm={inviteClient} onSaveEmail={saveEmail} onClose={() => setConfirmInvite(false)} />}
+      {confirmInvite && <InviteConfirm name={client.fullName} email={client.email} onConfirm={inviteClient} onSaveEmail={saveEmail} onClose={() => setConfirmInvite(false)} />}
       {toDelete && <DeleteClientSheet preview={toDelete} onDelete={confirmDelete} onClose={() => setToDelete(null)} />}
       {invite && <InviteSheet name={client.fullName} invite={invite} onClose={() => setInvite(null)} />}
 
@@ -557,7 +557,7 @@ export function ClientDetail({ week, progress, history, report, latest, access, 
               ) : null}
         </div>
       )}
-      {/* The latest progress report: under the tabs, not above them (one less thing to tap before what she's here for). */}
+      {/* The latest progress report: under the tabs, not above them (one less thing to tap before what they're here for). */}
       {report && <div className="mt-2">{report}</div>}
     </div>
   );

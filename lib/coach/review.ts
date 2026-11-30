@@ -8,7 +8,7 @@
  *   short    fewer reps than the bottom of the range, or lighter than planned
  *   met      anything else, including heavier than planned but under the rep floor (reps traded for weight)
  *
- * Sets she added beyond the plan are not counted: the plan is the yardstick.
+ * Sets they added beyond the plan are not counted: the plan is the yardstick.
  */
 
 import type { PrescribedSet } from "@/lib/plan/prescription";

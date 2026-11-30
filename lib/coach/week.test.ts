@@ -60,7 +60,7 @@ describe("mainLifts", () => {
     expect(mainLifts(lifts, ["bench"])[0].values).not.toContain(99);
     expect(mainLifts(lifts, ["once"])).toEqual([]);
   });
-  it("skips lifts that aren't in her history and stops at the limit", () => {
+  it("skips lifts that aren't in their history and stops at the limit", () => {
     expect(mainLifts(lifts, ["nope", "bench"]).map((l) => l.name)).toEqual(["Bench Press"]);
     expect(mainLifts(lifts, ["bench", "pu"], 1)).toHaveLength(1);
   });
