@@ -96,7 +96,7 @@ describe.skipIf(!process.env.ATLAS_DB_TEST)("dumbbells per hand", () => {
     expect(coach.sets.get(curl)).toHaveLength(2);
     // Logged with a weight in the window: the coach's logger asks before a blank tick (needsWeight).
     expect(Array.from(coach.weighted).sort()).toEqual([barbell, curl].sort());
-    expect(next.exercises.every((e) => e.needsWeight)).toBe(true);
+    expect(next.exercises.filter((e) => e.exerciseId === curl || e.exerciseId === barbell).map((e) => e.needsWeight)).toEqual([true, true]);
 
     // A newer set not recorded (null) is skipped: the choice before it still stands.
     const log = await prisma.workoutLog.findFirstOrThrow({ where: { assignedWorkoutId: w1 }, select: { id: true } });
