@@ -141,7 +141,7 @@ export async function loadQuickSession(raw: { clientId?: string | null; sessionI
   const s = await prisma.workoutLog.findFirst({
     where: { id: Ref.parse(raw.sessionId), clientId: scope.clientId, source: "OFF_PLAN" },
     select: {
-      id: true, date: true, title: true, clientNotes: true, durationMin: true,
+      id: true, date: true, title: true, clientNotes: true, durationMin: true, totalMin: true, activity: true, distanceM: true,
       sets: { orderBy: [{ createdAt: "asc" }, { setNumber: "asc" }], select: { exerciseId: true, weight: true, reps: true, bandColor: true, exercise: { select: { name: true, slug: true, workspaceId: true, movementPattern: true, equipment: true } } } },
     },
   });
@@ -155,7 +155,7 @@ export async function loadQuickSession(raw: { clientId?: string | null; sessionI
   }
   // The note of whoever is editing: a coach sees the coach's note, an athlete their own.
   const notes = (await loadSessionNotes([s])).get(s.id)!;
-  return { id: s.id, date: s.date.toISOString(), title: s.title, notes: scope.by === "coach" ? notes.coach : notes.athlete, durationMin: s.durationMin, exercises };
+  return { id: s.id, date: s.date.toISOString(), title: s.title, notes: scope.by === "coach" ? notes.coach : notes.athlete, durationMin: s.durationMin, totalMin: s.totalMin, activity: s.activity, distanceM: s.distanceM, exercises };
 }
 
 /** A typed name: the exercise it means (exact, a saved alternate name, or the same name written differently), else a new private one. */
@@ -193,7 +193,14 @@ export async function saveQuickSession(raw: unknown): Promise<QuickSaveResult> {
     async (tx) => {
       let id = input.sessionId ?? null;
       // clientNotes is the coach's note (kept for one release); an athlete's note goes only to their SessionNote.
-      const fields = { date, title: clean.title, ...(scope.by === "coach" ? { clientNotes: clean.notes } : {}), durationMin: clean.durationMin };
+      const fields = {
+        date,
+        title: clean.title,
+        ...(scope.by === "coach" ? { clientNotes: clean.notes } : {}),
+        durationMin: clean.durationMin,
+        ...("activity" in clean ? { activity: clean.activity, distanceM: clean.distanceM } : {}),
+        ...("totalMin" in clean ? { totalMin: clean.totalMin } : {}),
+      };
       if (id) {
         const existing = await tx.workoutLog.findFirst({ where: { id, clientId: scope.clientId, source: "OFF_PLAN" }, select: { id: true } });
         if (!existing) throw new Error("not_found");
@@ -205,6 +212,8 @@ export async function saveQuickSession(raw: unknown): Promise<QuickSaveResult> {
             clientId: scope.clientId,
             source: "OFF_PLAN",
             ...fields,
+            // The athlete's own words, on the session they made (never a coach's entry, never changed by an edit).
+            ...(scope.by === "athlete" && clean.promptText ? { promptText: clean.promptText } : {}),
             completedAt: new Date(),
             // A coach's own entry needs no review; an athlete's shows as new for their coach.
             trainerSeen: scope.by === "coach",

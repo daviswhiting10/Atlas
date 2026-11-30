@@ -29,7 +29,10 @@ export type HistorySession = {
   id: string;
   date: Date;
   completedAt: Date | null;
+  /** With cardio beside lifts, the cardio's minutes (work counts them as that cardio); otherwise the session's length. */
   durationMin: number | null;
+  /** The whole length of a session whose durationMin is only its cardio, when said or entered. Shown, never counted as work. */
+  totalMin?: number | null;
   /** A quick log of cardio or a walk (no plan exercise behind it): what it was. */
   activity?: "RUN" | "WALK" | "OTHER" | null;
   sets: HistorySet[];

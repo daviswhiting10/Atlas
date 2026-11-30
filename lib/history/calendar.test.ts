@@ -21,6 +21,11 @@ describe("history calendar", () => {
     expect(c.first).toMatchObject({ id: "a", day: "2026-11-10", title: "T-a", sets: 0, minutes: 40, href: "/s/a" });
   });
 
+  it("a walk beside lifts with a whole length kept: the row shows the whole length, the walk's minutes still count as walking", () => {
+    const c = run([sess("m", "2026-11-10T12:00:00Z", [set("b", 50, 10)], { durationMin: 20, totalMin: 45, activity: "WALK" })], "2026-11-18");
+    expect(c.kind === "thin" && c.first).toMatchObject({ sets: 1, minutes: 45, work: { sets: 1, walkMin: 20 } });
+  });
+
   it("puts the newest week on top, Monday first, and names each month on its top-most row", () => {
     // Wed Oct 28, Mon Nov 2, Wed Nov 18 (today).
     const c = run(onDays(["2026-10-28", "2026-11-02", "2026-11-18"]), "2026-11-18");

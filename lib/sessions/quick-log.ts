@@ -17,6 +17,8 @@ export const QUICK_LIMITS = {
   duration: 600,
   weight: 2000,
   reps: 1000,
+  /** The words a session was logged from ("What did you do?"): kept up to this, cut beyond. */
+  promptText: 2000,
 } as const;
 export const BANDS = [
   "yellow",
@@ -45,6 +47,13 @@ export const QuickSessionInput = z
       .max(QUICK_LIMITS.duration)
       .nullable()
       .optional(),
+    /** Cardio done in this session (a walk beside the lifts, or the whole of it): its kind and, if said, how far in metres. Left out: unchanged on an edit. */
+    activity: z.enum(["RUN", "WALK", "OTHER"]).nullable().optional(),
+    distanceM: z.number().finite().min(0).max(1_000_000).nullable().optional(),
+    /** The whole session's minutes when durationMin is only the cardio beside the lifts. Left out: unchanged on an edit. */
+    totalMin: z.number().int().min(1).max(QUICK_LIMITS.duration).nullable().optional(),
+    /** The words a new session was logged from (the prompt box). Kept only on a new session; an edit never changes it. */
+    promptText: z.string().max(20_000).optional(),
     exercises: z
       .array(
         z.object({
@@ -103,6 +112,10 @@ export function cleanSession(input: QuickSessionInput) {
     title: input.title?.trim() || null,
     notes: input.notes?.trim() || null,
     durationMin: input.durationMin ?? null,
+    // Only when sent: an edit that doesn't send them keeps what the session has.
+    ...(input.activity !== undefined && { activity: input.activity, distanceM: input.activity && input.distanceM ? Math.round(input.distanceM) : null }),
+    ...(input.totalMin !== undefined && { totalMin: input.totalMin }),
+    promptText: input.promptText?.trim().slice(0, QUICK_LIMITS.promptText) || null,
   };
 }
 

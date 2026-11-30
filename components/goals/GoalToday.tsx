@@ -36,7 +36,7 @@ async function LoadedGoal({ id, clientId }: { id: string; clientId: string }) {
     if (loaded && failed) return <FailedLink id={loaded.goal.id} day={failed} />;
     return loaded ? (
       <Link href={`/goals/${loaded.goal.id}`} className="press inline-flex min-h-11 items-center gap-1 text-[15px] font-semibold text-ink">
-        {loaded.goal.name} is finished · see the chapter <ArrowRight className="h-3.5 w-3.5" />
+        {loaded.goal.name} is finished · see the program <ArrowRight className="h-3.5 w-3.5" />
       </Link>
     ) : null;
   }

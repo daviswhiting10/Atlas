@@ -6,7 +6,7 @@ import { ArrowUp, Loader2, Mic, Square } from "lucide-react";
 import { SheetLock } from "@/components/ui/sheet-lock";
 import { useEscape } from "@/hooks/use-escape";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
-import { setsLabel, summaryLine } from "@/lib/workout-prompt/format";
+import { cardioLabel, setsLabel, summaryLine } from "@/lib/workout-prompt/format";
 import type { ParseResult, ParsedWorkout } from "@/lib/workout-prompt/types";
 import { cn } from "@/lib/utils";
 
@@ -23,14 +23,15 @@ import { cn } from "@/lib/utils";
  *   types (lib/workout-prompt/types): the contract with the route (ParsedWorkout, ParsedExercise, ParsedSet, ParseResult)
  *   handoff (lib/workout-prompt/handoff): saveForEdit(workout) / takeForEdit(): the workout goes to /workouts/new?from=prompt
  *     through sessionStorage, and QuickLog (components/sessions/QuickLog.tsx) opens with it pre-loaded (once).
- *   wording (lib/workout-prompt/format): setsLabel(exercise), summaryLine(workout)
+ *   wording (lib/workout-prompt/format): setsLabel(exercise), cardioLabel(cardio), summaryLine(workout)
  *   hook (hooks/use-speech-recognition): useSpeechRecognition(onText) -> { supported, listening, error, toggle, stop }
  *
  * PROPS  <WorkoutPromptBox>
  *   parse   (text: string) => Promise<ParseResult>          { ok: true, workout } opens the sheet;
  *                                                            { ok: false, error } shows `error` under the box and keeps the text.
  *                                                            A throw shows a generic "Couldn't build that" line.
- *   onStart (workout: ParsedWorkout) => void | Promise<void>   "Start logging". Save the session. While the
+ *   onStart (workout: ParsedWorkout) => void | Promise<void>   "Start logging". Save the session (workout.prompt holds the
+ *                                                            text as sent, to keep with it). While the
  *                                                            promise is pending the button shows a spinner; if it throws the
  *                                                            sheet stays open with an error. When it resolves the sheet closes
  *                                                            and the text is cleared. NOT called when workout.missingReps: then
@@ -89,7 +90,8 @@ export function WorkoutPromptBox({
     setParsing(true);
     try {
       const res = await parse(t);
-      if (res.ok) setWorkout(res.workout);
+      // The words go along with the workout (to Start logging, or Edit) and are saved with the session; never shown.
+      if (res.ok) setWorkout({ ...res.workout, prompt: t });
       else setError(res.error);
     } catch {
       setError("Couldn't build that. Try again, or log it by hand.");
@@ -212,6 +214,13 @@ export function WorkoutConfirmSheet({
         <p className="tnum mt-1 text-[14px] text-ink-mute">{summaryLine(workout)}</p>
         {workout.exercises.length > 0 && (
         <ul className="mt-3 min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain border-y border-line" aria-label="Exercises">
+          {/* Cardio beside the lifts: one row on top, the same session ("Walk · 20 min"). */}
+          {workout.cardio && (
+            <li className="flex items-baseline justify-between gap-4 py-2.5 text-[15px]">
+              <span className="min-w-0 font-semibold text-ink">{workout.cardio.label}</span>
+              <span className="tnum shrink-0 text-ink-soft">{cardioLabel({ ...workout.cardio, label: "" })}</span>
+            </li>
+          )}
           {workout.exercises.map((e, i) => (
             <li key={`${e.name}-${i}`} className="flex items-baseline justify-between gap-4 py-2.5 text-[15px]">
               <span className="min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">{e.name}</span>

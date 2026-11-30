@@ -11,6 +11,7 @@
 import type { PlanOverview, WorkoutSummary } from "./overview";
 import { workoutKind, type ExerciseKind } from "./workout-kind";
 import { localDay } from "@/lib/athlete/sessions";
+import type { OffPlanSession } from "./off-plan";
 
 export type DayItem = {
   workout: WorkoutSummary;
@@ -28,9 +29,11 @@ export type DayCell = {
   index: number;
   /** What is on this day, in plan order: none for an open day. */
   items: DayItem[];
+  /** Sessions finished this day that are no plan workout (a walk, a lift from the prompt box). */
+  extras: OffPlanSession[];
   /** The first item's icon; null on an open day. */
   kind: ExerciseKind | null;
-  /** Every item on the day is done (and there is one). */
+  /** Something was finished this day, and every planned item on it is done (an off-plan session alone counts). */
   done: boolean;
   today: boolean;
   /** The plan's next workout is on this day. */
@@ -58,30 +61,41 @@ function placed(plan: PlanOverview, timeZone: string): Array<{ day: string; work
 }
 
 /** The seven cells of the calendar week starting `monday`; null when nothing falls in it. */
-export function weekGrid(plan: PlanOverview, monday: string, today: string, timeZone: string): { monday: string; cells: DayCell[] } | null {
+export function weekGrid(plan: PlanOverview, monday: string, today: string, timeZone: string, offPlan: OffPlanSession[] = []): { monday: string; cells: DayCell[] } | null {
   const end = addDays(monday, 7);
   const inWeek = placed(plan, timeZone).filter((p) => p.day >= monday && p.day < end);
-  if (inWeek.length === 0) return null;
+  const extrasInWeek = offPlan.filter((x) => x.day >= monday && x.day < end);
+  if (inWeek.length === 0 && extrasInWeek.length === 0) return null;
   const cells: DayCell[] = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(monday, i);
     const items: DayItem[] = inWeek
       .filter((p) => p.day === date)
       .map(({ workout }) => ({ workout, kind: workoutKind(workout.exercises), done: workout.status === "LOGGED", upNext: plan.nextUp?.id === workout.id }));
-    return { date, index: i, items, kind: items[0]?.kind ?? null, done: items.length > 0 && items.every((x) => x.done), today: date === today, upNext: items.some((x) => x.upNext) };
+    const extras = extrasInWeek.filter((x) => x.day === date);
+    return {
+      date,
+      index: i,
+      items,
+      extras,
+      kind: items[0]?.kind ?? (extras.length ? (extras[0].sets > 0 ? "strength" : "cardio") : null),
+      done: (items.length > 0 || extras.length > 0) && items.every((x) => x.done),
+      today: date === today,
+      upNext: items.some((x) => x.upNext),
+    };
   });
   return { monday, cells };
 }
 
 /** How far Prev and Next go: from the first Monday with anything on it to the last (today's week always included). */
-export function weekBounds(plan: PlanOverview, today: string, timeZone: string): { first: string; last: string } {
-  const days = [...placed(plan, timeZone).map((p) => p.day), today].sort();
+export function weekBounds(plan: PlanOverview, today: string, timeZone: string, earliestOffPlan: string | null = null): { first: string; last: string } {
+  const days = [...placed(plan, timeZone).map((p) => p.day), ...(earliestOffPlan ? [earliestOffPlan] : []), today].sort();
   return { first: mondayOf(days[0]), last: mondayOf(days[days.length - 1]) };
 }
 
 /** The week the Plan tab opens on: today's, or (when today's week has nothing) the week of the plan's next workout. */
-export function openingMonday(plan: PlanOverview, today: string, timeZone: string): string {
+export function openingMonday(plan: PlanOverview, today: string, timeZone: string, offPlan: OffPlanSession[] = []): string {
   const mine = mondayOf(today);
-  if (weekGrid(plan, mine, today, timeZone) || !plan.nextUp) return mine;
+  if (weekGrid(plan, mine, today, timeZone, offPlan) || !plan.nextUp) return mine;
   return mondayOf(plan.nextUp.date);
 }
 
@@ -97,7 +111,7 @@ export function defaultDay(cells: DayCell[]): number {
   if (t) return t.index;
   const up = cells.find((c) => c.upNext);
   if (up) return up.index;
-  return cells.find((c) => c.items.length > 0)?.index ?? 0;
+  return cells.find((c) => c.items.length > 0 || c.extras.length > 0)?.index ?? 0;
 }
 
 /** "Nov 23 – 29", or "Nov 30 – Dec 6" across a month. */

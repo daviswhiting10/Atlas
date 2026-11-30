@@ -257,7 +257,7 @@ export async function sealChapterNow(raw: unknown): Promise<Result> {
   const { clientId } = await me();
   const { goalId } = z.object({ goalId: Id }).parse(raw);
   const ok = await sealNow(goalId, clientId);
-  if (!ok) return { ok: false, error: "That chapter can't be sealed." };
+  if (!ok) return { ok: false, error: "That program can't be sealed." };
   refresh(goalId);
   return { ok: true };
 }

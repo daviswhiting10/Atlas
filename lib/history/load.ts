@@ -36,6 +36,7 @@ export async function loadCalendar({ clientId, workspaceId, timeZone, viewer }: 
         date: true,
         completedAt: true,
         durationMin: true,
+        totalMin: true,
         activity: true,
         title: true,
         source: true,
@@ -67,6 +68,7 @@ export async function loadCalendar({ clientId, workspaceId, timeZone, viewer }: 
     date: r.date,
     completedAt: r.completedAt,
     durationMin: r.durationMin,
+    totalMin: r.totalMin,
     activity: r.activity,
     // A set of a plan exercise logged as cardio says what kind (and is not strength work); a timed one counts by its time.
     sets: r.sets.map(({ assignedWorkoutExercise: awe, exercise, ...set }) => ({
