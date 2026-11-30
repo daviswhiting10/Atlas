@@ -71,7 +71,7 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </header>
-      <main className="mx-auto max-w-5xl px-4 pb-28 pt-5 sm:px-8 md:pb-16 md:pt-9">
+      <main className="mx-auto max-w-5xl px-4 pb-[calc(5.5rem_+_env(safe-area-inset-bottom,0px))] pt-5 sm:px-8 md:pb-16 md:pt-9">
         {/* In the page's flow, not fixed: it never covers the logger's bottom bar. */}
         <TryThis className="mb-2 sm:max-w-md" />
         {children}

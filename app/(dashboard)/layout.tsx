@@ -19,7 +19,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <div className="app-ui min-h-screen bg-bone">
       <CoachNav demo={session.user.email?.endsWith(`@${GUEST_EMAIL_DOMAIN}`) === true} />
-      <main className="coach-ui mx-auto max-w-5xl px-4 pb-28 pt-5 sm:px-8 md:pb-16 md:pt-9">
+      <main className="coach-ui mx-auto max-w-5xl px-4 pb-[calc(5.5rem_+_env(safe-area-inset-bottom,0px))] pt-5 sm:px-8 md:pb-16 md:pt-9">
         {children}
         <LiveSessionBar owner={session.user.id ?? ""} />
         <LiveTransitionGate />
