@@ -18,6 +18,13 @@ describe("Progress shows only progress; Records and Programs are on You", () => 
     expect(read("components/athlete/YouPrograms.tsx")).toContain(">Programs</h2>");
     expect(read("components/athlete/YouRecords.tsx")).toContain(">Records</h2>");
   });
+  it("a finished goal is listed once on You, under Programs: Goals & challenges keeps Start a goal and the running one", () => {
+    const g = read("components/challenges/GoalsAndChallenges.tsx");
+    expect(g).toContain('.filter((g) => g.status === "ACTIVE")');
+    expect(g).toContain("Start a goal");
+    expect(g).not.toContain("endedAt");
+    expect(read("components/athlete/YouPrograms.tsx")).toContain("endedGoals(clientId)");
+  });
   it("a finished program never reads \"draft\" on You", () => {
     expect(read("components/athlete/YouPrograms.tsx")).not.toMatch(/draft["\s·]*<|" · draft"/);
     expect(read("components/athlete/YouPrograms.tsx")).not.toContain("c.chapter ?");
