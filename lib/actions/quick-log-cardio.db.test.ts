@@ -102,6 +102,10 @@ describe.skipIf(!process.env.ATLAS_DB_TEST)("cardio from the prompt box, saved o
     const sum = await buildSessionSummary({ id, clientId }, "You");
     expect(sum).toMatchObject({ minutes: 45, setCount: 1, lines: [{ name: "Walk", sets: "20 min" }, { sets: "185×8" }] });
     expect(JSON.stringify(sum)).not.toContain("walked 20");
+    // The Plan calendar's card for a session done off the plan: the same whole length.
+    const { loadOffPlanSessions } = await import("@/lib/plan/off-plan-load");
+    const cards = await loadOffPlanSessions({ clientId, workspaceId: ws, timeZone: "UTC", from: "2000-01-01", to: "2100-01-01" });
+    expect(cards.find((c) => c.id === id)).toMatchObject({ minutes: 45, sets: 1 });
 
     // An edit never changes the words; the whole length only when sent.
     const { saveQuickSession } = await import("@/lib/actions/quick-log");
