@@ -48,7 +48,7 @@ export function SessionMini({ logId, href, load, remove, move, weeks, loadWeeks,
     };
   }, [load, logId, actionsOnly]);
 
-  const facts = s && s !== "loading" ? [s.setCount != null ? plural(s.setCount, "set") : null, s.minutes ? `${s.minutes} min` : null].filter(Boolean).join(" · ") : "";
+  const facts = s && s !== "loading" ? [s.setCount ? plural(s.setCount, "set") : null, s.minutes ? `${s.minutes} min` : null].filter(Boolean).join(" · ") : "";
   const confirm = () =>
     start(async () => {
       const r = await remove!({ workoutLogId: logId });

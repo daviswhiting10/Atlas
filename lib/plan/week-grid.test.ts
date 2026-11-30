@@ -118,3 +118,41 @@ describe("any day can be started", () => {
     expect(src).toContain('cell.date < today ? "Not done"');
   });
 });
+
+import { offPlanByDay, offPlanFacts, type OffPlanSession } from "./off-plan";
+describe("off-plan sessions on the Plan calendar", () => {
+  const off = (id: string, day: string, over: Partial<OffPlanSession> = {}): OffPlanSession => ({ id, day, title: id, href: `/workouts/new?session=${id}`, minutes: null, sets: 0, ...over });
+  const p = plan([wo("a", 20, "PLANNED", "2026-11-30")]);
+  it("a day shows its planned workout AND every off-plan session done that day", () => {
+    const g = weekGrid(p, "2026-11-30", "2026-11-30", "UTC", [off("walk", "2026-11-30", { minutes: 35 }), off("pull", "2026-11-30", { sets: 3 })])!;
+    expect(g.cells[0].items.map((x) => x.workout.id)).toEqual(["a"]);
+    expect(g.cells[0].extras.map((x) => x.id)).toEqual(["walk", "pull"]);
+    expect(g.cells[0].done).toBe(false); // the planned one is not done
+  });
+  it("a day with only an off-plan session is a done day, and its week is drawn", () => {
+    const g = weekGrid(p, "2026-11-23", "2026-11-30", "UTC", [off("walk", "2026-11-24")])!;
+    expect(g.cells[1].done).toBe(true);
+    expect(g.cells[1].kind).toBe("cardio");
+    expect(g.cells[1].items).toEqual([]);
+    expect(weekGrid(p, "2026-11-23", "2026-11-30", "UTC")).toBeNull();
+  });
+  it("a session with sets reads as strength; Prev goes back far enough to reach an old off-plan day", () => {
+    expect(weekGrid(p, "2026-11-30", "2026-11-30", "UTC", [off("l", "2026-12-01", { sets: 4 })])!.cells[1].kind).toBe("strength");
+    expect(weekBounds(p, "2026-11-30", "UTC", [off("old", "2026-10-14")]).first).toBe("2026-10-12");
+    expect(openingMonday(p, "2026-11-30", "UTC", [off("old", "2026-10-14")])).toBe("2026-11-30");
+  });
+  it("the facts line leaves out zeros, and sessions group by day", () => {
+    expect(offPlanFacts({ minutes: 35, sets: 0 })).toBe("35 min");
+    expect(offPlanFacts({ minutes: 50, sets: 12 })).toBe("12 sets · 50 min");
+    expect(offPlanFacts({ minutes: null, sets: 1 })).toBe("1 set");
+    expect(Object.keys(offPlanByDay([off("a", "2026-11-30"), off("b", "2026-11-30"), off("c", "2026-12-01")]))).toEqual(["2026-11-30", "2026-12-01"]);
+  });
+  it("the Plan page loads them and the calendar marks a finished session", () => {
+    const page = readFileSync(new URL("../../app/(client)/plan/page.tsx", import.meta.url), "utf8");
+    expect(page).toContain("loadOffPlanSessions(");
+    expect(page).toContain("<PlanWeek offPlan={offPlan}");
+    const w = readFileSync(new URL("../../components/athlete/PlanWeek.tsx", import.meta.url), "utf8");
+    expect(w).toContain("<DoneMark />");
+    expect(w).toContain("Done · Not on the plan");
+  });
+});
