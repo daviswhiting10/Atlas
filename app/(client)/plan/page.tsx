@@ -21,10 +21,11 @@ import { isCoached } from "@/lib/athlete/coached";
 import { RefreshWhileEmpty } from "@/components/athlete/RefreshWhileEmpty";
 import { PlanView, type PlanActions } from "@/components/athlete/PlanView";
 import { PlanWeek } from "@/components/athlete/PlanWeek";
-import { changeMySessionDate, deleteMySession, reassignMySession, sessionSummary } from "@/lib/actions/athlete";
+import { changeMySessionDate, deleteMySession, offPlanSessionsBetween, reassignMySession, sessionSummary } from "@/lib/actions/athlete";
 import { WeekNotesList } from "@/components/plan/WeekNoteCard";
 import { upNextView } from "@/lib/plan/up-next";
-import { loadOffPlanSessions } from "@/lib/plan/off-plan-load";
+import { firstOffPlanDay, loadOffPlanSessions } from "@/lib/plan/off-plan-load";
+import { addDays, mondayOf } from "@/lib/plan/week-grid";
 
 export const metadata: Metadata = { title: "Plan" };
 
@@ -104,7 +105,10 @@ export default async function PlanPage({ searchParams }: { searchParams?: { view
     );
   }
 
-  const offPlan = await loadOffPlanSessions({ clientId: athlete.clientId, workspaceId: athlete.workspaceId, timeZone });
+  // Three weeks around this one (not every session): the calendar fetches the rest as Prev and Next reach it.
+  const who = { clientId: athlete.clientId, workspaceId: athlete.workspaceId, timeZone };
+  const offPlanFrom = addDays(mondayOf(localDay(new Date(), timeZone)), -7);
+  const [offPlan, firstOffPlan] = await Promise.all([loadOffPlanSessions({ ...who, from: offPlanFrom, to: addDays(offPlanFrom, 21) }), firstOffPlanDay(who)]);
   const upNext = upNextView(plan);
   return (
     <div>
@@ -112,7 +116,7 @@ export default async function PlanPage({ searchParams }: { searchParams?: { view
         <p className="eyebrow">{upNext.eyebrow}</p>
         <h1 className="mt-1.5 text-[30px] leading-[1.1] text-ink sm:text-[38px]">{plan.name}</h1>
       </div>
-      <PlanWeek offPlan={offPlan} plan={plan} today={localDay(new Date(), timeZone)} timeZone={timeZone} totalWeeks={plan.totalWeeks} summary={sessionSummary} deleteSession={deleteMySession} changeDate={changeMySessionDate} reassign={reassignMySession} />
+      <PlanWeek offPlan={offPlan} offPlanFrom={offPlanFrom} firstOffPlan={firstOffPlan} loadOffPlan={offPlanSessionsBetween} plan={plan} today={localDay(new Date(), timeZone)} timeZone={timeZone} totalWeeks={plan.totalWeeks} summary={sessionSummary} deleteSession={deleteMySession} changeDate={changeMySessionDate} reassign={reassignMySession} />
       {plan.weekNotes.length > 0 && (
         <div className="mt-6 max-w-3xl">
           <WeekNotesList notes={plan.weekNotes} currentWeek={plan.currentWeek} />

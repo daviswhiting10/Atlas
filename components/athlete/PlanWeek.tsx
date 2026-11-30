@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Plus, ChevronLeft, ChevronRight, Dumbbell, Footprints, PersonStanding } from "lucide-react";
 import type { PlanOverview, WorkoutSummary } from "@/lib/plan/overview";
@@ -23,6 +23,14 @@ function DayIcon({ kind, className }: { kind: DayCell["kind"]; className?: strin
   return <span aria-hidden className="flex h-5 w-5 items-center justify-center"><span className="h-1.5 w-1.5 rounded-full bg-current" /></span>;
 }
 const SHOWN = 3;
+/** The Mondays of `n` weeks from a Monday (none when there is no start). */
+const weeksFrom = (from: string | undefined, n: number) => new Set(from ? Array.from({ length: n }, (_, i) => addDays(from, 7 * i)) : []);
+/** The Mondays from `from` up to but not including `to`. */
+const weeksBetween = (from: string, to: string) => {
+  const out: string[] = [];
+  for (let d = from; d < to; d = addDays(d, 7)) out.push(d);
+  return out;
+};
 const longDay = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 const rx = (e: WorkoutSummary["exercises"][number]) => `${e.sets} × ${e.reps}${e.weight != null ? ` at ${e.weight}` : ""}`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -32,10 +40,37 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
  * outlined, today dotted), above the tapped day's cards. Workouts sit on their dates; a done one on the day it was really
  * logged. It opens on today's week. The grid never scrolls.
  */
-export function PlanWeek({ plan, today, timeZone = "UTC", totalWeeks, base = "", summary, deleteSession, changeDate, reassign, offPlan = [] }: { /** Sessions done that are no plan workout: listed on their day under the plan workout. */ offPlan?: OffPlanSession[]; plan: PlanOverview; today: string; /** The athlete's timezone: a session is drawn on its day there. */ timeZone?: string; totalWeeks: number; /** A logged day's mini summary (the real one, or the demo's). */ summary?: (id: string) => Promise<SessionSummary | null>; /** Change the calendar day a logged session was done on (not in the demo). */ changeDate?: ChangeDate; /** Delete a logged session (not in the demo). */ deleteSession?: (raw: { workoutLogId: string }) => Promise<{ ok: true } | { ok: false; error: string }>; /** Move a logged session to another day of the plan. */ reassign?: (raw: { workoutLogId: string; toAssignedWorkoutId: string }) => Promise<{ ok: true } | { ok: false; error: string }>; /** Prefix for links ("/demo" keeps the demo inside /demo). */ base?: string }) {
+export function PlanWeek({ plan, today, timeZone = "UTC", totalWeeks, base = "", summary, deleteSession, changeDate, reassign, offPlan = [], offPlanFrom, loadOffPlan, firstOffPlan = null }: { /** Sessions done that are no plan workout: listed on their day under the plan workout. Only a few weeks are loaded (`offPlanFrom` is the first day loaded; 3 weeks around today); the rest come from `loadOffPlan` as Prev and Next reach them. */ offPlan?: OffPlanSession[]; offPlanFrom?: string; loadOffPlan?: (range: { from: string; to: string }) => Promise<OffPlanSession[]>; /** The day of the earliest such session: how far back Prev goes. */ firstOffPlan?: string | null; plan: PlanOverview; today: string; /** The athlete's timezone: a session is drawn on its day there. */ timeZone?: string; totalWeeks: number; /** A logged day's mini summary (the real one, or the demo's). */ summary?: (id: string) => Promise<SessionSummary | null>; /** Change the calendar day a logged session was done on (not in the demo). */ changeDate?: ChangeDate; /** Delete a logged session (not in the demo). */ deleteSession?: (raw: { workoutLogId: string }) => Promise<{ ok: true } | { ok: false; error: string }>; /** Move a logged session to another day of the plan. */ reassign?: (raw: { workoutLogId: string; toAssignedWorkoutId: string }) => Promise<{ ok: true } | { ok: false; error: string }>; /** Prefix for links ("/demo" keeps the demo inside /demo). */ base?: string }) {
+  // The calendar holds the visible week and one either side; Prev and Next load the next one out, so the page never reads every session.
+  const [more, setMore] = useState<OffPlanSession[]>([]);
+  const [loaded, setLoaded] = useState<Set<string>>(() => weeksFrom(offPlanFrom, 3));
   const [monday, setMonday] = useState(() => openingMonday(plan, today, timeZone, offPlan));
-  const grid = weekGrid(plan, monday, today, timeZone, offPlan);
-  const bounds = weekBounds(plan, today, timeZone, offPlan);
+  // A fresh page (after a delete or a move) brings its own sessions: start again from them.
+  useEffect(() => {
+    setMore([]);
+    setLoaded(weeksFrom(offPlanFrom, 3));
+  }, [offPlan, offPlanFrom]);
+  useEffect(() => {
+    if (!loadOffPlan) return;
+    const need = [addDays(monday, -7), monday, addDays(monday, 7)].filter((w) => !loaded.has(w));
+    if (need.length === 0) return;
+    let live = true;
+    const to = addDays(need[need.length - 1], 7);
+    loadOffPlan({ from: need[0], to }).then(
+      (r) => {
+        if (!live) return;
+        setMore((m) => [...m.filter((x) => !r.some((y) => y.id === x.id)), ...r]);
+        setLoaded((l) => new Set([...Array.from(l), ...weeksBetween(need[0], to)]));
+      },
+      () => {}
+    );
+    return () => {
+      live = false;
+    };
+  }, [monday, loaded, loadOffPlan]);
+  const sessions = [...offPlan, ...more.filter((x) => !offPlan.some((y) => y.id === x.id))].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  const grid = weekGrid(plan, monday, today, timeZone, sessions);
+  const bounds = weekBounds(plan, today, timeZone, firstOffPlan);
   // Labelled by the plan week its Monday falls in (a plan that starts on a Saturday has its weeks run Saturday to Friday).
   const week = planWeekOf(monday, plan.startDate, totalWeeks);
   const thisWeek = monday <= today && today < addDays(monday, 7);

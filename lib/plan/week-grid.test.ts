@@ -138,7 +138,7 @@ describe("off-plan sessions on the Plan calendar", () => {
   });
   it("a session with sets reads as strength; Prev goes back far enough to reach an old off-plan day", () => {
     expect(weekGrid(p, "2026-11-30", "2026-11-30", "UTC", [off("l", "2026-12-01", { sets: 4 })])!.cells[1].kind).toBe("strength");
-    expect(weekBounds(p, "2026-11-30", "UTC", [off("old", "2026-10-14")]).first).toBe("2026-10-12");
+    expect(weekBounds(p, "2026-11-30", "UTC", "2026-10-14").first).toBe("2026-10-12");
     expect(openingMonday(p, "2026-11-30", "UTC", [off("old", "2026-10-14")])).toBe("2026-11-30");
   });
   it("the facts line leaves out zeros, and sessions group by day", () => {
@@ -147,9 +147,16 @@ describe("off-plan sessions on the Plan calendar", () => {
     expect(offPlanFacts({ minutes: null, sets: 1 })).toBe("1 set");
     expect(Object.keys(offPlanByDay([off("a", "2026-11-30"), off("b", "2026-11-30"), off("c", "2026-12-01")]))).toEqual(["2026-11-30", "2026-12-01"]);
   });
-  it("the Plan page loads them and the calendar marks a finished session", () => {
+  it("the Plan page loads three weeks of them, not every session, and the calendar fetches more on Prev and Next", () => {
     const page = readFileSync(new URL("../../app/(client)/plan/page.tsx", import.meta.url), "utf8");
-    expect(page).toContain("loadOffPlanSessions(");
+    expect(page).toContain("loadOffPlanSessions({ ...who, from: offPlanFrom, to: addDays(offPlanFrom, 21) })");
+    expect(page).toContain("loadOffPlan={offPlanSessionsBetween}");
+    const load = readFileSync(new URL("./off-plan-load.ts", import.meta.url), "utf8");
+    expect(load).toContain("date: { gte: at(from, -1), lt: at(to, 1) }");
+    const w0 = readFileSync(new URL("../../components/athlete/PlanWeek.tsx", import.meta.url), "utf8");
+    expect(w0).toContain("[addDays(monday, -7), monday, addDays(monday, 7)].filter((w) => !loaded.has(w))");
+    expect(readFileSync(new URL("../actions/athlete.ts", import.meta.url), "utf8")).toContain("> 56 * 86_400_000");
+    expect(page).toContain("<PlanWeek offPlan={offPlan}");
     expect(page).toContain("<PlanWeek offPlan={offPlan}");
     const w = readFileSync(new URL("../../components/athlete/PlanWeek.tsx", import.meta.url), "utf8");
     expect(w).toContain("<DoneMark />");

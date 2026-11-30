@@ -87,8 +87,8 @@ export function weekGrid(plan: PlanOverview, monday: string, today: string, time
 }
 
 /** How far Prev and Next go: from the first Monday with anything on it to the last (today's week always included). */
-export function weekBounds(plan: PlanOverview, today: string, timeZone: string, offPlan: OffPlanSession[] = []): { first: string; last: string } {
-  const days = [...placed(plan, timeZone).map((p) => p.day), ...offPlan.map((x) => x.day), today].sort();
+export function weekBounds(plan: PlanOverview, today: string, timeZone: string, earliestOffPlan: string | null = null): { first: string; last: string } {
+  const days = [...placed(plan, timeZone).map((p) => p.day), ...(earliestOffPlan ? [earliestOffPlan] : []), today].sort();
   return { first: mondayOf(days[0]), last: mondayOf(days[days.length - 1]) };
 }
 
