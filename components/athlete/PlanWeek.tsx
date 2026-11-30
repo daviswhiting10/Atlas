@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PendingLink } from "@/components/nav/PendingLink";
 import Link from "next/link";
 import { Check, Plus, ChevronLeft, ChevronRight, Dumbbell, Footprints, PersonStanding } from "lucide-react";
 import type { PlanOverview, WorkoutSummary } from "@/lib/plan/overview";
@@ -136,9 +137,9 @@ export function PlanWeek({ plan, today, timeZone = "UTC", totalWeeks, base = "",
       )}
 
       <div className="mt-1.5 flex items-center justify-between">
-        <Link href={`${base}/plan?view=all`} className="press inline-flex min-h-11 items-center text-[14px] font-medium text-ink-soft">
+        <PendingLink href={`${base}/plan?view=all`} pending="Loading all weeks…" className="press inline-flex min-h-11 items-center text-[14px] font-medium text-ink-soft">
           All {totalWeeks} weeks
-        </Link>
+        </PendingLink>
       </div>
     </div>
   );
