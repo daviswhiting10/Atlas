@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { BAND_LABELS, DESKTOP_STEP, hasEarlier, PHONE_STEP, PHONE_WEEKS, rangeLabel, readout, YEAR_WEEKS, yearGrid, type GridCell, type GridLevel, type HeatDays } from "@/lib/history/year-grid";
 import { cn } from "@/lib/utils";
@@ -28,52 +28,33 @@ const iconColor = (l: GridLevel) => (l >= 4 ? "#0f2a27" : "#ece8e1");
  * to hit and stay off the screen edge. Arrows above the grid move the window back (and forward again), a phone by its
  * 13 weeks and a desktop by a year. The grid is as wide as its box: columns share it equally, no sideways scroll.
  *
- * Colour is the answer: there is no line of text under the grid. Touching or hovering a day opens a small tooltip over it
- * with that day's detail (the same words, "Tue Nov 11 · Lower A · 14 sets").
+ * Colour is the answer: there is no line of text under the grid. Tapping a day that has sessions opens its sessions, one row
+ * each (onOpenDay); a day with none, and a grid with no onOpenDay (the tour's), does nothing.
  */
-export function YearHeatmap({ byDay, today, summary, onOpenDay, phone = false }: { byDay: HeatDays; today: string; summary: string; /** Always the phone's three months, whatever the window's width (the tour draws a phone-sized screen on any window). */ phone?: boolean; /** A tap (or click) on a day that already shows its tooltip opens that day's sessions. */ onOpenDay?: (day: string) => void }) {
+export function YearHeatmap({ byDay, today, summary, onOpenDay, phone = false }: { byDay: HeatDays; today: string; summary: string; /** Always the phone's three months, whatever the window's width (the tour draws a phone-sized screen on any window). */ phone?: boolean; /** A tap on a day with sessions opens them, one row each. */ onOpenDay?: (day: string) => void }) {
   const [back, setBack] = useState(0);
   const grid = useMemo(() => yearGrid(byDay, { today, weeks: YEAR_WEEKS, back }), [byDay, today, back]);
   const cells = useMemo(() => new Map(grid.columns.flatMap((c) => c.cells).map((c) => [c.day, c] as const)), [grid]);
-  const [tip, setTip] = useState<{ day: string; x: number; y: number; w: number } | null>(null);
-  const [touch, setTouch] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
+  /** The last day tapped: outlined, and read out for a screen reader. */
+  const [sel, setSel] = useState<string | null>(null);
   const hidden = YEAR_WEEKS - PHONE_WEEKS;
   const cols = grid.columns;
   const last = cols[cols.length - 1].monday;
-  const shown: GridCell | null = tip ? (cells.get(tip.day) ?? null) : null;
-
-  // A tap anywhere else closes the tooltip.
-  useEffect(() => {
-    if (!tip) return;
-    const away = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest?.("[data-day]")) setTip(null);
-    };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [tip]);
+  const shown: GridCell | null = sel ? (cells.get(sel) ?? null) : null;
 
   const pick = (e: React.PointerEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-day]");
-    const wrap = box.current;
-    if (!el || !wrap) return;
+    if (!el) return;
     const day = el.dataset.day!;
-    setTouch(e.pointerType !== "mouse");
-    // The tooltip first (a mouse has it from hovering, a finger from the first tap); the same day again opens its sessions.
     const c = cells.get(day);
-    if (onOpenDay && tip?.day === day && c && !c.future && c.titles.length > 0) {
-      setTip(null);
-      return void onOpenDay(day);
-    }
-    const r = el.getBoundingClientRect();
-    const w = wrap.getBoundingClientRect();
-    setTip({ day, x: r.left - w.left + r.width / 2, y: r.top - w.top, w: w.width });
+    setSel(day);
+    if (onOpenDay && c && !c.future && c.titles.length > 0) onOpenDay(day);
   };
 
   const go = (dir: 1 | -1) => {
     const wide = !phone && typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
     setBack((b) => Math.max(0, b + dir * (wide ? DESKTOP_STEP : PHONE_STEP)));
-    setTip(null);
+    setSel(null);
   };
 
   /** The arrows and the period they show, for one size (the phone's three months, or the desktop's year). */
@@ -94,14 +75,12 @@ export function YearHeatmap({ byDay, today, summary, onOpenDay, phone = false }:
       <p className="sr-only">{summary}</p>
       {nav(hidden, phone ? "flex" : "flex md:hidden")}
       {nav(0, phone ? "hidden" : "hidden md:flex")}
-      <div ref={box} className="relative">
+      <div className="relative">
         <div
           role="img"
           aria-label={summary}
           className="grid auto-cols-fr grid-flow-col gap-[2px] select-none"
           onPointerDown={pick}
-          onPointerOver={(e) => e.pointerType === "mouse" && pick(e)}
-          onPointerLeave={(e) => e.pointerType === "mouse" && setTip(null)}
         >
           {cols.map((col, i) => (
             <div key={col.monday} className={"grid grid-rows-[16px_repeat(7,auto)] gap-[2px]" + (i < hidden ? (phone ? " hidden" : " max-md:hidden") : "")}>
@@ -113,7 +92,7 @@ export function YearHeatmap({ byDay, today, summary, onOpenDay, phone = false }:
                   key={c.day}
                   data-day={c.day}
                   aria-hidden
-                  className={"relative block aspect-square rounded-[3px] " + (c.future ? FUTURE : c.level === 0 ? EMPTY : "") + (tip?.day === c.day ? " outline outline-1 outline-offset-1 outline-ink" : "")}
+                  className={"relative block aspect-square rounded-[3px] " + (c.future ? FUTURE : c.level === 0 ? EMPTY : "") + (sel === c.day ? " outline outline-1 outline-offset-1 outline-ink" : "")}
                   style={c.level > 0 && !c.future ? { background: BAND[c.level] } : undefined}
                 >
                   {c.mode && <ModeIcon mode={c.mode} color={iconColor(c.level)} className={"pointer-events-none absolute right-[8%] top-[8%] block h-[38%] " + (c.mode === "M" ? "w-[56%]" : "w-[38%]")} />}
@@ -122,17 +101,6 @@ export function YearHeatmap({ byDay, today, summary, onOpenDay, phone = false }:
             </div>
           ))}
         </div>
-        {tip && shown && (
-          <div
-            role="tooltip"
-            className="tnum pointer-events-none absolute z-10 -mt-1.5 whitespace-nowrap rounded-lg border border-line-strong bg-bone px-2.5 py-1.5 text-[13px] text-ink shadow-lg"
-            // Centred over the day, and slid toward the nearer edge so it never leaves the box.
-            style={{ left: tip.x, top: tip.y, transform: `translate(-${(tip.x / tip.w) * 100}%, -100%)` }}
-          >
-            {readout(shown)}
-            {onOpenDay && !shown.future && shown.titles.length > 0 && <span className="ml-2 text-ink-mute">{touch ? "Tap again to open" : "Click to open"}</span>}
-          </div>
-        )}
       </div>
       <p aria-live="polite" className="sr-only">
         {shown ? readout(shown) : ""}
