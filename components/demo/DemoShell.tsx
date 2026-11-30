@@ -54,7 +54,7 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
   return (
     <TryThisProvider>
     <div className="app-ui min-h-screen bg-bone">
-      <header className="sticky top-0 z-30 border-b border-line bg-bone/95 backdrop-blur">
+      <header className="sticky top-0 z-30 mt-[calc(env(safe-area-inset-top,0px)_*_-1)] pt-[env(safe-area-inset-top,0px)] border-b border-line bg-bone/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-2.5 px-4 sm:px-8">
           <Link href="/demo" aria-label="Demo home" className="flex min-h-11 items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-[9px] bg-signal text-[15px] font-semibold text-night">A</span>

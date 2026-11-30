@@ -22,7 +22,7 @@ export default function WelcomePage() {
   return (
     <div className="bg-bone">
       {/* The two ways in are always up here, so nobody has to scroll to the end. */}
-      <header className="sticky top-0 z-30 border-b border-line/60 bg-bone/90 backdrop-blur">
+      <header className="sticky top-0 z-30 mt-[calc(env(safe-area-inset-top,0px)_*_-1)] pt-[env(safe-area-inset-top,0px)] border-b border-line/60 bg-bone/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-5 sm:px-8">
           <Link href="/" aria-label="Atlas home" className="flex min-h-11 items-center">
             <Logo />
