@@ -2,7 +2,7 @@ import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { endedGoals } from "@/lib/goals/data";
 
-/** You → Programs: the goals that have finished, each opening its program page. Streamed in; nothing when there are none. */
+/** You → Programs: the goals that have finished, each opening its program page. The dates are the whole status: a finished program never reads "draft" (the 48-hour sealing window is not shown). Streamed in; nothing when there are none. */
 export async function YouPrograms({ clientId }: { clientId: string }) {
   const programs = await endedGoals(clientId);
   if (programs.length === 0) return null;
@@ -17,7 +17,6 @@ export async function YouPrograms({ clientId }: { clientId: string }) {
               <span className="shrink-0 text-[13px] text-ink-mute">
                 {format(parseISO(c.startDay), "MMM d")}
                 {c.endedAt ? ` – ${format(c.endedAt, "MMM d, yyyy")}` : ""}
-                {c.chapter ? "" : " · draft"}
               </span>
             </Link>
           </li>

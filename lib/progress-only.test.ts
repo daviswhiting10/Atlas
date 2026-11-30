@@ -18,6 +18,10 @@ describe("Progress shows only progress; Records and Programs are on You", () => 
     expect(read("components/athlete/YouPrograms.tsx")).toContain(">Programs</h2>");
     expect(read("components/athlete/YouRecords.tsx")).toContain(">Records</h2>");
   });
+  it("a finished program never reads \"draft\" on You", () => {
+    expect(read("components/athlete/YouPrograms.tsx")).not.toMatch(/draft["\s·]*<|" · draft"/);
+    expect(read("components/athlete/YouPrograms.tsx")).not.toContain("c.chapter ?");
+  });
   it("what a person reads says Program, not Chapter (copy only: routes, columns and function names stay)", () => {
     expect(read("components/goals/GoalSettings.tsx")).toContain("It becomes a program.");
     expect(read("components/goals/GoalToday.tsx")).toContain("see the program");
