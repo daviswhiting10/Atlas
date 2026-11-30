@@ -38,6 +38,10 @@ export type ParsedWorkout = {
   estMinutes: number | null;
   /** Only when the person said how long. With cardio, the cardio's minutes (the session's one duration is the cardio's). */
   durationMin: number | null;
+  /** Cardio beside lifts: the whole workout's minutes, only when said ("45 minutes: walked 20, then..."). Null otherwise. */
+  totalMin?: number | null;
+  /** What the person typed or said, as sent (the box adds it). Saved with the session it makes; never shown. */
+  prompt?: string;
   /** A circuit's rounds ("3 rounds"). */
   rounds: number | null;
   /** Empty for cardio. */
