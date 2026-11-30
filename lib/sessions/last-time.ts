@@ -50,20 +50,21 @@ export async function lastPerformanceFor(input: {
   /** The plan workout being logged: its own session is never "last time". */
   excludeAssignedWorkoutId?: string | null;
   now?: Date;
-}): Promise<{ sets: Map<string, LastSet[]>; implements: Map<string, number> }> {
+}): Promise<{ sets: Map<string, LastSet[]>; implements: Map<string, number>; weighted: Set<string> }> {
   const ids = Array.from(new Set(input.exerciseIds));
-  if (ids.length === 0) return { sets: new Map(), implements: new Map() };
+  if (ids.length === 0) return { sets: new Map(), implements: new Map(), weighted: new Set() };
   const cutoff = new Date(input.now ?? Date.now());
   cutoff.setDate(cutoff.getDate() - 90);
   const exclude = input.excludeAssignedWorkoutId ?? null;
   // At most 20 rows per exercise (getLastPerformance's cap), newest session first: never every set.
   // Off-plan sessions have no plan workout, so NULL is kept explicitly. "lastImplements": the newest recorded choice in the
-  // whole window (not only the 20 rows), nulls ordered last.
-  const rows = await prisma.$queryRaw<Array<{ exerciseId: string; weight: number | null; reps: number | null; rpe: number | null; completed: boolean; date: Date; lastImplements: number | null }>>(Prisma.sql`
-    SELECT "exerciseId", weight, reps, rpe, completed, date, "lastImplements" FROM (
+  // whole window (not only the 20 rows), nulls ordered last. "weighted": a set logged with a weight anywhere in the window.
+  const rows = await prisma.$queryRaw<Array<{ exerciseId: string; weight: number | null; reps: number | null; rpe: number | null; completed: boolean; date: Date; lastImplements: number | null; weighted: boolean }>>(Prisma.sql`
+    SELECT "exerciseId", weight, reps, rpe, completed, date, "lastImplements", weighted FROM (
       SELECT s."exerciseId", s.weight, s.reps, s.rpe, s.completed, w.date, s."createdAt",
              ROW_NUMBER() OVER (PARTITION BY s."exerciseId" ORDER BY w.date DESC, s."createdAt" ASC) AS rn,
-             FIRST_VALUE(s.implements) OVER (PARTITION BY s."exerciseId" ORDER BY s.implements IS NULL, w.date DESC, s."createdAt" DESC) AS "lastImplements"
+             FIRST_VALUE(s.implements) OVER (PARTITION BY s."exerciseId" ORDER BY s.implements IS NULL, w.date DESC, s."createdAt" DESC) AS "lastImplements",
+             COALESCE(BOOL_OR(s.completed AND s.weight > 0) OVER (PARTITION BY s."exerciseId"), false) AS weighted
       FROM "SetLog" s
       JOIN "WorkoutLog" w ON w.id = s."workoutLogId"
       WHERE w."clientId" = ${input.clientId}
@@ -74,10 +75,15 @@ export async function lastPerformanceFor(input: {
     WHERE rn <= 20
     ORDER BY "exerciseId", date DESC, "createdAt" ASC`);
   const bells = new Map<string, number>();
-  for (const r of rows) if (r.lastImplements != null) bells.set(r.exerciseId, Number(r.lastImplements));
+  const weighted = new Set<string>();
+  for (const r of rows) {
+    if (r.lastImplements != null) bells.set(r.exerciseId, Number(r.lastImplements));
+    if (r.weighted) weighted.add(r.exerciseId);
+  }
   return {
     sets: lastSetsByExercise(rows.map(({ exerciseId, weight, reps, rpe, completed, date }) => ({ exerciseId, weight, reps, rpe, completed, day: new Date(date).toISOString().slice(0, 10) }))),
     implements: bells,
+    weighted,
   };
 }
 

@@ -132,9 +132,9 @@ describe("the one-line readout", () => {
 
 describe("the heatmap component", () => {
   const c = read("components/athlete/YearHeatmap.tsx");
-  it("cells are display-only (the arrows are the only buttons); a tap opens a small tooltip, not a line of text under the grid", () => {
+  it("cells are display-only (the arrows are the only buttons); a tap opens the day's sessions, not a tooltip or a line of text under the grid", () => {
     expect(c.match(/<button/g)?.length).toBe(2);
-    expect(c).toContain('role="tooltip"');
+    expect(c).not.toContain('role="tooltip"');
     expect(c).not.toMatch(/tnum mt-3 min-h-\[22px\]/);
   });
   it("one accent (not the purple of the reference)", () => {

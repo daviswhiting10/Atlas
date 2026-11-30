@@ -9,7 +9,7 @@ const lift = (sessions: Array<[string, number | null, number, boolean?]>) => {
 };
 
 describe("overall progress", () => {
-  it("averages each lift's change from its own start, week by week", () => {
+  it("averages each lift's change from its own start, session by session", () => {
     // Bench e1RM 100 x 5 ≈ 116.7 → 110 x 5 ≈ 128.3 (+10%). Row 100 x 5 → 100 x 5 (0%).
     const bench = lift([["2026-10-05", 100, 5], ["2026-10-12", 110, 5]]);
     const row = lift([["2026-10-05", 100, 5], ["2026-10-12", 100, 5]]);
@@ -23,7 +23,7 @@ describe("overall progress", () => {
     const press = lift([["2026-10-05", 60, 5], ["2026-10-12", 66, 5]]);
     const o = overallProgress([squat, press]);
     // Week 2: squat still at start (0%), press +10%. Week 3: squat +20%, press +10%.
-    expect(o.points.map((p) => [p.week, p.pct])).toEqual([
+    expect(o.points.map((p) => [p.day, p.pct])).toEqual([
       ["2026-10-05", 0],
       ["2026-10-12", 5],
       ["2026-10-19", 15],
@@ -34,8 +34,30 @@ describe("overall progress", () => {
     const bench = lift([["2026-10-05", 100, 5], ["2026-10-12", 80, 5, true], ["2026-10-19", 105, 5]]);
     const once = lift([["2026-10-05", 200, 5]]);
     const o = overallProgress([bench, once]);
-    expect(o.points.map((p) => p.week)).toEqual(["2026-10-05", "2026-10-19"]);
+    expect(o.points.map((p) => p.day)).toEqual(["2026-10-05", "2026-10-19"]);
     expect(o).toMatchObject({ change: 5, lifts: 1 });
+  });
+
+  it("keys a point by the session's own day, not its Monday", () => {
+    // Tue Nov 17 and Tue Nov 24, plus Sat Nov 21 (same week as the 17th) and Mon Nov 30.
+    const bench = lift([["2026-11-17", 100, 5], ["2026-11-21", 105, 5], ["2026-11-24", 110, 5], ["2026-11-30", 115, 5]]);
+    const o = overallProgress([bench]);
+    expect(o.points.map((p) => p.day)).toEqual(["2026-11-17", "2026-11-21", "2026-11-24", "2026-11-30"]);
+    expect(o.points[o.points.length - 1].day).toBe("2026-11-30");
+    expect(o.since).toBe("2026-11-17");
+  });
+
+  it("gives two sessions in one week two points, and two on one day one point (the last)", () => {
+    const two = overallProgress([lift([["2026-11-23", 100, 5], ["2026-11-24", 110, 5]])]);
+    expect(two.points.map((p) => p.day)).toEqual(["2026-11-23", "2026-11-24"]);
+    const same = overallProgress([lift([["2026-11-23", 100, 5], ["2026-11-24", 105, 5], ["2026-11-24", 110, 5]])]);
+    expect(same.points.map((p) => p.day)).toEqual(["2026-11-23", "2026-11-24"]);
+    expect(same.change).toBe(two.change); // the 110 stands for the day, not the 105
+  });
+
+  it("a lift with one session adds no point", () => {
+    const o = overallProgress([lift([["2026-11-17", 100, 5], ["2026-11-24", 110, 5]]), lift([["2026-11-30", 200, 5]])]);
+    expect(o.points.map((p) => p.day)).toEqual(["2026-11-17", "2026-11-24"]);
   });
 
   it("measures bodyweight work by reps", () => {
@@ -65,7 +87,7 @@ describe("newestIsLighter", () => {
     const bench = lift([["2026-10-05", 100, 5], ["2026-10-12", 105, 5], ["2026-10-19", 80, 5, true]]);
     const row = lift([["2026-10-05", 90, 5], ["2026-10-20", 70, 5, true]]);
     expect(newestIsLighter([bench, row])).toBe(true);
-    expect(overallProgress([bench]).points.map((p) => p.week)).toEqual(["2026-10-05", "2026-10-12"]);
+    expect(overallProgress([bench]).points.map((p) => p.day)).toEqual(["2026-10-05", "2026-10-12"]);
   });
   it("is false when the latest session counts, or there are none", () => {
     expect(newestIsLighter([lift([["2026-10-05", 100, 5, true], ["2026-10-12", 105, 5]])])).toBe(false);

@@ -24,9 +24,9 @@ function SessionRow({ s, sub, onOpen }: { s: CalendarSession; sub?: string; onOp
   const body = (
     <>
       <span className="min-w-0">
-        <span className="block truncate text-[17px] font-semibold text-ink">{s.title}</span>
+        <span className="line-clamp-2 break-words text-[15px] font-semibold text-ink">{s.title}</span>
         {(line || s.record) && (
-          <span className="mt-0.5 block text-[15px] text-ink-mute">
+          <span className="mt-0.5 block text-[13px] text-ink-mute">
             {line}
             {s.record && <span className="font-semibold text-gold">{line ? " · " : ""}Record</span>}
           </span>
@@ -73,7 +73,7 @@ function SummaryView({ s, day, load, onBack, onClose, actions }: { s: CalendarSe
         <button type="button" onClick={onBack} aria-label="Back" className="press -ml-2 flex h-11 w-11 items-center justify-center rounded-full text-ink-soft">
           <ArrowLeft className="h-5 w-5" />
         </button>
-        <h3 className="min-w-0 flex-1 truncate text-[22px] font-semibold tracking-[-0.02em] text-ink">{s.title}</h3>
+        <h3 className="line-clamp-2 min-w-0 flex-1 break-words text-[15px] font-semibold text-ink">{s.title}</h3>
         {s.href && (
           <DropdownMenu>
             <DropdownMenuTrigger aria-label="More" className="press flex h-11 w-11 items-center justify-center rounded-full text-ink-soft">
@@ -88,7 +88,7 @@ function SummaryView({ s, day, load, onBack, onClose, actions }: { s: CalendarSe
           <X className="h-5 w-5" />
         </button>
       </div>
-      {detail(s) && <p className="text-[15px] text-ink-mute">{detail(s)}</p>}
+      {detail(s) && <p className="text-[13px] text-ink-mute">{detail(s)}</p>}
       <div className="mt-3 max-h-[55vh] overflow-y-auto">
         {summary === "loading" ? (
           <div className="h-24" aria-busy />
@@ -96,13 +96,13 @@ function SummaryView({ s, day, load, onBack, onClose, actions }: { s: CalendarSe
           <>
             {summary?.lines.map((l) => (
               <div key={l.name} className="flex items-baseline justify-between gap-4 border-t border-line py-3">
-                <span className="min-w-0 text-[16px] font-semibold text-ink">{l.name}</span>
-                <span className="tnum shrink-0 text-right text-[15px] text-ink-soft">{l.sets}</span>
+                <span className="min-w-0 break-words text-[15px] font-semibold text-ink">{l.name}</span>
+                <span className="tnum shrink-0 text-right text-[13px] text-ink-soft">{l.sets}</span>
               </div>
             ))}
             {summary?.notes?.map((n) => (
-              <p key={n.label} className="border-t border-line py-3 text-[15px] leading-relaxed text-ink-soft">
-                <span className="mr-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">{n.label}</span>
+              <p key={n.label} className="border-t border-line py-3 text-[13px] leading-relaxed text-ink-soft">
+                <span className="mr-1.5 text-[13px] font-semibold uppercase tracking-[0.08em] text-ink">{n.label}</span>
                 {n.text}
               </p>
             ))}
@@ -137,7 +137,7 @@ function DaySheet({ day, sessions, summary, onClose, actions }: { day: string; s
         ) : (
           <>
             <div className="flex min-h-12 items-center justify-between gap-3">
-              <h3 className="text-[22px] font-semibold tracking-[-0.02em] text-ink">{shortDay(day)}</h3>
+              <h3 className="text-[15px] font-semibold text-ink">{shortDay(day)}</h3>
               <button type="button" onClick={onClose} aria-label="Close" className="press -mr-2 flex h-11 w-11 items-center justify-center rounded-full text-ink-soft">
                 <X className="h-5 w-5" />
               </button>

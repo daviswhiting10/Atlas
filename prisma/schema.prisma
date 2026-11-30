@@ -506,6 +506,12 @@ model WorkoutLog {
   /// A quick log of cardio or a walk (no plan exercise behind it): what it was, and how far if they said.
   activity          CardioActivity?
   distanceM         Float?
+  /// The whole session's minutes when it was said or entered and durationMin is only part of it (a walk beside lifts:
+  /// durationMin is the walk's). Null otherwise; then durationMin is the session's length.
+  totalMin          Int?
+  /// What the athlete typed or said in "What did you do?" for a session made from it. Theirs alone: never shown, logged
+  /// or sent anywhere; set once when the session is created, never changed by an edit.
+  promptText        String?          @db.Text
   rpeAvg            Float?
   clientNotes       String?          @db.Text
   trainerSeen       Boolean          @default(false)

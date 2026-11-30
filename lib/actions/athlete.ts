@@ -656,3 +656,15 @@ export async function logOptions(): Promise<{ inProgress: { id: string; name: st
   });
   return { inProgress: open?.assignedWorkoutId ? { id: open.assignedWorkoutId, name: open.assignedWorkout?.name ?? "Workout" } : null };
 }
+
+/**
+ * The Plan calendar's off-plan sessions for a few weeks (it holds the visible week and one either side, and asks for more
+ * on Prev and Next): the days from `from` up to but not including `to`, at most 8 weeks at a time. Only the signed-in athlete's own.
+ */
+export async function offPlanSessionsBetween(raw: unknown): Promise<import("@/lib/plan/off-plan").OffPlanSession[]> {
+  const { clientId, workspaceId } = await requireAthlete();
+  const p = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).parse(raw);
+  if (p.to <= p.from || Date.parse(p.to) - Date.parse(p.from) > 56 * 86_400_000) return [];
+  const { loadOffPlanSessions } = await import("@/lib/plan/off-plan-load");
+  return loadOffPlanSessions({ clientId, workspaceId, timeZone: safeTimeZone(cookies().get(TZ_COOKIE)?.value), from: p.from, to: p.to });
+}

@@ -14,6 +14,10 @@ describe("a session's mode", () => {
     expect(sessionMode(sess({ sets: [set({ weight: null, reps: 1800, cardio: "WALK" })] }))).toBe("W");
     expect(sessionMode(sess({ sets: [set({ weight: null, reps: 1200, cardio: "OTHER" })] }))).toBe("R");
   });
+  it("a walk on a session of lifts (the prompt box's mixed save) is mixed", () => {
+    expect(sessionMode(sess({ activity: "WALK", durationMin: 20, sets: [set()] }))).toBe("M");
+    expect(sessionMode(sess({ activity: "RUN", durationMin: 30, sets: [set()] }))).toBe("M");
+  });
   it("a quick log carries its own activity", () => {
     expect(sessionMode(sess({ activity: "WALK" }))).toBe("W");
     expect(sessionMode(sess({ activity: "RUN" }))).toBe("R");
