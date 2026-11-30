@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { GUEST_EMAIL_DOMAIN, bearerToMcp, decide, mergeCookieHeader, needsRecheck, type RouteUser } from "./lib/auth/route-policy";
+import { AUTHORIZE_PATH, publicOrigin, wwwAuthenticate } from "./lib/oauth/policy";
 
 /**
  * Reads the session cookie, and every 10 minutes has the server re-check it
@@ -47,7 +48,9 @@ export default async function middleware(req: NextRequest) {
   if (decision.kind === "redirect") {
     response = NextResponse.redirect(new URL(decision.to, req.url));
   } else if (decision.kind === "json") {
-    response = NextResponse.json({ error: decision.error }, { status: decision.status });
+    // A signed-out call to /api/mcp: the 401 carries the pointer an AI app follows to sign in (RFC 9728).
+    const mcp = decision.status === 401 && (req.nextUrl.pathname === "/api/mcp" || req.nextUrl.pathname.startsWith("/api/mcp/"));
+    response = NextResponse.json({ error: decision.error }, { status: decision.status, headers: mcp ? { "WWW-Authenticate": wwwAuthenticate(publicOrigin(req.url)) } : undefined });
   } else if (setCookies.length) {
     const headers = new Headers(req.headers);
     headers.set("cookie", mergeCookieHeader(req.headers.get("cookie") ?? "", setCookies));
@@ -56,6 +59,11 @@ export default async function middleware(req: NextRequest) {
     response = NextResponse.next();
   }
   for (const c of setCookies) response.headers.append("set-cookie", c);
+  // The consent screen is never shown inside another site's frame (clickjacking an Allow).
+  if (req.nextUrl.pathname === AUTHORIZE_PATH) {
+    response.headers.set("X-Frame-Options", "DENY");
+    response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  }
   return response;
 }
 

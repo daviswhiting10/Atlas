@@ -64,6 +64,7 @@ model User {
   sentMessages        Message[]
   usageLogs           UsageLog[]
   mcpTokens           McpToken[]
+  oauthCodes          OAuthCode[]
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
 }
@@ -851,17 +852,60 @@ model AuditLog {
   @@index([clientId, createdAt])
 }
 
-/// A personal access token for the MCP endpoint (Settings → AI access). Only its SHA-256 is stored; the token itself is
-/// shown once, at creation. Revoked tokens are kept (revokedAt set) so the list and the audit trail still name them.
+/// A token for the MCP endpoint: a personal access token (Settings → AI access), or an OAuth connection (an AI app the
+/// person allowed through /oauth/authorize; clientId set). Only SHA-256 hashes are stored; a token is shown once, at
+/// creation. Revoked tokens are kept (revokedAt set) so the list and the audit trail still name them.
+/// An OAuth row is one connection: each refresh replaces both hashes in place (rotation), so its id stays the audit id.
 model McpToken {
-  id         String    @id @default(cuid())
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash  String    @unique
-  name       String
-  createdAt  DateTime  @default(now())
-  lastUsedAt DateTime?
-  revokedAt  DateTime?
+  id               String       @id @default(cuid())
+  userId           String
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash        String       @unique
+  name             String
+  createdAt        DateTime     @default(now())
+  lastUsedAt       DateTime?
+  revokedAt        DateTime?
+  /// OAuth only: the app that holds it. Null for a personal access token.
+  clientId         String?
+  client           OAuthClient? @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  /// OAuth only: the access token's expiry (personal access tokens don't expire).
+  expiresAt        DateTime?
+  /// OAuth only: the current refresh token's hash, and when it lapses unused.
+  refreshHash      String?      @unique
+  refreshExpiresAt DateTime?
+  /// OAuth only: the resource (audience) the token was issued for, the canonical /api/mcp URL.
+  resource         String?
+
+  @@index([userId])
+}
+
+/// An app registered through OAuth dynamic client registration (/oauth/register): Claude, ChatGPT. Public clients only
+/// (PKCE, no secret). The id is the OAuth client_id.
+model OAuthClient {
+  id           String      @id @default(cuid())
+  name         String
+  redirectUris String[]
+  createdAt    DateTime    @default(now())
+  codes        OAuthCode[]
+  tokens       McpToken[]
+}
+
+/// An authorization code: hash only, single use, minutes long, bound to its client, redirect URI, PKCE challenge and
+/// resource. tokenId is the connection it was exchanged for, so a replayed code revokes that connection.
+model OAuthCode {
+  id            String      @id @default(cuid())
+  codeHash      String      @unique
+  clientId      String
+  client        OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  redirectUri   String
+  codeChallenge String
+  resource      String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  tokenId       String?
+  createdAt     DateTime    @default(now())
 
   @@index([userId])
 }

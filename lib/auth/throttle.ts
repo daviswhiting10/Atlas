@@ -42,6 +42,8 @@ export const POLICIES = {
   changeUser: { kind: "failures", free: 5, baseMs: MIN, maxMs: 15 * MIN, windowMs: 60 * MIN },
   /** MCP writes per user, across every write tool: 300 an hour (generous for logging; stops a looping agent). Reads aren't counted. */
   mcpWriteUser: { kind: "requests", max: 300, windowMs: 60 * MIN },
+  /** OAuth client registrations (Claude registers one per new connection) from one connection: 30 an hour. */
+  oauthRegisterIp: { kind: "requests", max: 30, windowMs: 60 * MIN },
 } satisfies Record<string, Policy>;
 
 export type Row = { count: number; windowStart: Date; blockedUntil: Date | null };

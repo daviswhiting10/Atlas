@@ -186,3 +186,16 @@ describe("a token-authenticated MCP call passes the middleware (the route checks
     expect(bearerToMcp("/today", "Bearer atlas_pat_abc")).toBe(false);
   });
 });
+
+describe("OAuth for AI apps: its endpoints are open, nothing next to them is", () => {
+  it("metadata, register, token and the consent screen pass for anyone, any role, even mid set-password", async () => {
+    const { decide } = await import("./route-policy");
+    const paths = ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/api/mcp", "/.well-known/oauth-authorization-server", "/oauth/register", "/oauth/token", "/oauth/authorize", "/oauth/decide"];
+    const users = [null, { role: "CLIENT", needsPassword: false }, { role: "TRAINER", needsPassword: true }, { role: "CLIENT", needsPassword: false, guest: true }];
+    for (const p of paths) for (const u of users) expect(decide(p, u), `${p} ${JSON.stringify(u)}`).toEqual({ kind: "next" });
+    // A look-alike stays behind sign-in.
+    expect(decide("/.well-known/other", null)).toEqual({ kind: "redirect", to: "/login" });
+    expect(decide("/oauthx", null)).toEqual({ kind: "redirect", to: "/login" });
+    expect(decide("/api/mcp", null)).toEqual({ kind: "json", status: 401, error: "Unauthorized" });
+  });
+});

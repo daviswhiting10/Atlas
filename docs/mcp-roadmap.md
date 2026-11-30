@@ -182,6 +182,38 @@ points at. **That's fine for development and wrong for real athletes.**
   connection. The audit already records `actorUserId`; it should also record
   the token or connection id.
 
+### Remote sign-in (OAuth), built on `mcp-oauth` (2026-11-27, local proof only)
+
+Sources read 2026-11-27: the MCP spec, revision 2026-07-28 (modelcontextprotocol.io/specification/latest/basic/authorization,
+plus its client-registration, authorization-server-discovery and security-considerations pages); Claude's connector
+auth page (claude.com/docs/connectors/building/authentication); OpenAI's Apps SDK auth page
+(developers.openai.com/apps-sdk/build/auth) and ChatGPT's CIMD document (chatgpt.com/oauth/client.json).
+
+What Atlas does, and why:
+- 401 from /api/mcp carries `WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource/api/mcp"`
+  (spec MUST; Claude needs a 401, not a 200). The same document is also served at the root well-known path.
+- Protected resource metadata: `resource` = `<origin>/api/mcp` exactly (Claude: must equal the URL the user enters),
+  `authorization_servers` = [origin] (Claude uses only the first).
+- Authorization server metadata at `/.well-known/oauth-authorization-server`: `code_challenge_methods_supported: ["S256"]`
+  (both clients refuse without it), `token_endpoint_auth_methods_supported: ["none"]`, `registration_endpoint`,
+  `authorization_response_iss_parameter_supported: true` with `iss` on every authorization response (RFC 9207; ChatGPT
+  then uses its stable redirect `https://chatgpt.com/connector_platform_oauth_redirect`).
+- Client registration: dynamic client registration (RFC 7591) only, public clients. The spec now prefers Client ID
+  Metadata Documents and deprecates DCR, but both Claude and ChatGPT fall back to DCR when the server doesn't advertise
+  `client_id_metadata_document_supported`. CIMD (fetching claude.ai's / chatgpt.com's document, with SSRF guards) is the
+  next step, not this one.
+- Redirect URIs: https or http loopback at registration; exact match at authorize, except loopback on any port (Claude
+  Code's RFC 8252 redirect). Claude's hosted apps use `https://claude.ai/api/mcp/auth_callback`.
+- Codes: hash only, 5 minutes, single use (a replay revokes the connection it made), bound to client, redirect URI,
+  PKCE challenge and resource. Tokens: access 1 hour, refresh rotated on every use and lapsing after 60 days unused;
+  `invalid_grant` for any dead refresh token (Claude asks for exactly that code). Form-encoded token requests.
+- Audience: a token is bound to `<origin>/api/mcp` (RFC 8707 `resource`); /api/mcp refuses one issued for anywhere else.
+- No scopes yet: a connection can do what a personal token can (role gate, client scoping, write limit, audit with the
+  connection's McpToken id). The scope plan above stays for later.
+- The consent screen (/oauth/authorize) uses the existing sign-in (password, link or Google; /login?callbackUrl=… comes
+  back), refuses guest accounts, shows the redirect's host, can't be framed, and posts to /oauth/decide, which checks
+  the Origin and re-checks the whole request.
+
 ### What each AI can see and change
 
 | | Athlete's AI (`CLIENT`) | Coach's AI (`TRAINER` / `ADMIN`) |

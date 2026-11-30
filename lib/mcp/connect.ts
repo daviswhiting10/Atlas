@@ -42,9 +42,11 @@ export function agoLabel(iso: string, now: Date = new Date()): string {
   return shortDate(iso, now);
 }
 
-/** The one grey line under a token's name: Connected (it has made a call, and when), Not connected yet, or Revoked. */
-export function tokenLine(t: { createdAt: string; lastUsedAt: string | null; revokedAt: string | null }, now: Date = new Date()): string {
+/** The one grey line under a token's name: Connected (it has made a call, and when), Not connected yet, or Revoked.
+ * An app connection (OAuth, `app`) is connected once it is approved, so before its first call it says when. */
+export function tokenLine(t: { app?: boolean; createdAt: string; lastUsedAt: string | null; revokedAt: string | null }, now: Date = new Date()): string {
   if (t.revokedAt) return `Revoked ${shortDate(t.revokedAt, now)}`;
+  if (!t.lastUsedAt && t.app) return `Connected ${shortDate(t.createdAt, now)} · not used yet`;
   if (!t.lastUsedAt) return `Not connected yet · created ${shortDate(t.createdAt, now)}`;
   return `Connected, last used ${agoLabel(t.lastUsedAt, now)}`;
 }

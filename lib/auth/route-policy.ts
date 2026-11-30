@@ -5,12 +5,18 @@
 
 import { RECHECK_MS } from "./session-policy";
 
+/**
+ * OAuth for AI apps (lib/oauth): the metadata, registration and token endpoints are for apps (no cookie), and the
+ * consent screen checks the session itself, so it can send a signed-out visitor to sign in and back. Any role, and
+ * ahead of the set-password step, so an AI connection isn't lost halfway.
+ */
+export const OAUTH_PATHS = ["/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server", "/oauth"];
 /** Pages anyone can see without signing in. */
-export const PUBLIC_PATHS = ["/", "/start", "/login", "/error", "/agents", "/forgot-password", "/reset-password", "/invite", "/api/invite", "/demo", "/welcome", "/tour"];
+export const PUBLIC_PATHS = ["/", "/start", "/login", "/error", "/agents", "/forgot-password", "/reset-password", "/invite", "/api/invite", "/demo", "/welcome", "/tour", ...OAUTH_PATHS];
 /** Public pages a signed-in visitor may also read, whatever their role. */
 /** (/welcome and /tour: the link Davis sends, and the product rundown; public, and a signed-in visitor sees them with no redirect.) */
 /** (/demo: fixed sample data, no account, nothing stored; open to anyone, and a signed-in session is left alone.) */
-export const SHARED_PATHS = ["/agents", "/error", "/forgot-password", "/reset-password", "/invite", "/api/invite", "/demo", "/welcome", "/tour"];
+export const SHARED_PATHS = ["/agents", "/error", "/forgot-password", "/reset-password", "/invite", "/api/invite", "/demo", "/welcome", "/tour", ...OAUTH_PATHS];
 /** The athlete app. Coaches use it too, for their own training ("My training"). */
 export const ATHLETE_PATHS = ["/today", "/plan", "/workouts", "/progress", "/you", "/goals", "/challenges", "/report"];
 /** The set-password step: signed in, any role. */
