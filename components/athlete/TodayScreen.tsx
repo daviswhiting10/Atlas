@@ -5,6 +5,7 @@ import type { PlanOverview } from "@/lib/plan/overview";
 import { BLOCK_WEEKS } from "@/lib/plan/generator";
 import { PendingPlan } from "@/components/athlete/PendingPlan";
 import { EmptyStart } from "@/components/athlete/EmptyStart";
+import { PendingLink } from "@/components/nav/PendingLink";
 import { NoPlanCard } from "@/components/athlete/NoPlanCard";
 import { todayEmptyState } from "@/lib/athlete/empty-state";
 import { RefreshWhileEmpty } from "@/components/athlete/RefreshWhileEmpty";
@@ -106,9 +107,9 @@ export function TodayScreen({
             <p className="mt-3 text-[15px] text-ink-mute">
               {next.exercises.length} exercises · {next.estMinutes} min
             </p>
-            <Link href={`${base}/workouts/${next.id}`} prefetch className="press mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-dusk-button text-[15px] font-semibold text-dusk-button-text hover:bg-dusk-button/90 sm:max-w-sm">
+            <PendingLink href={`${base}/workouts/${next.id}`} pending="Starting…" className="press mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-dusk-button text-[15px] font-semibold text-dusk-button-text hover:bg-dusk-button/90 sm:max-w-sm">
               Start
-            </Link>
+            </PendingLink>
             {!doors && prompt && <div className="mt-3">{prompt}</div>}
             {!doors && (
               <Link href={`${base}/workouts/new`} className="press mt-1 flex min-h-11 w-full items-center justify-center text-[15px] text-ink-soft hover:text-ink sm:max-w-sm">
