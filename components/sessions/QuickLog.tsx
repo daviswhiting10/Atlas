@@ -32,7 +32,9 @@ type Item = {
   touched: boolean;
   rows: Row[];
 };
-type Draft = { date: string; items: Item[]; title: string; notes: string; duration: string };
+/** Cardio from the prompt box (a walk beside the lifts): not shown, carried through and saved on the session. */
+type Cardio = { activity: "WALK" | "RUN" | "OTHER"; distanceM: number | null };
+type Draft = { date: string; items: Item[]; title: string; notes: string; duration: string; cardio?: Cardio | null };
 
 export type QuickLogInitial = {
   id: string;
@@ -112,6 +114,8 @@ export function QuickLog({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const [duration, setDuration] = useState(initial?.durationMin ? String(initial.durationMin) : "");
+  // Only a new session from the prompt box sets it; an edit never sends it, so the session keeps its own.
+  const [cardio, setCardio] = useState<Cardio | null>(null);
   const [more, setMore] = useState(Boolean(initial?.title || initial?.notes || initial?.durationMin));
   const [recent, setRecent] = useState<QuickExercise[]>([]);
   const [query, setQuery] = useState("");
@@ -152,6 +156,7 @@ export function QuickLog({
           setTitle(w.title);
           const mins = w.durationMin ?? null;
           if (mins) setDuration(String(Math.round(mins)));
+          if (w.cardio) setCardio({ activity: w.cardio.activity, distanceM: w.cardio.distanceM });
           if (w.type === "circuit" && w.rounds) setNotes(`${w.rounds} ${w.rounds === 1 ? "round" : "rounds"}`);
           setMore(true);
           if (w.missingReps) setPromptHint("Add the reps, then Save.");
@@ -174,6 +179,7 @@ export function QuickLog({
           setTitle(d.title ?? "");
           setNotes(d.notes ?? "");
           setDuration(d.duration ?? "");
+          setCardio(d.cardio ?? null);
           setRestored(true);
         } else {
           window.localStorage.removeItem(draftKey);
@@ -188,13 +194,13 @@ export function QuickLog({
   useEffect(() => {
     if (!ready) return;
     try {
-      const draft: Draft = { date, items, title, notes, duration };
+      const draft: Draft = { date, items, title, notes, duration, cardio };
       if (content(draft) === baseline.current) window.localStorage.removeItem(draftKey);
       else window.localStorage.setItem(draftKey, JSON.stringify(draft));
     } catch {
       /* storage unavailable: the save button still works */
     }
-  }, [ready, draftKey, date, items, title, notes, duration]);
+  }, [ready, draftKey, date, items, title, notes, duration, cardio]);
 
   useEffect(() => {
     quickLogStart({ clientId })
@@ -309,6 +315,7 @@ export function QuickLog({
     setTitle("");
     setNotes("");
     setDuration("");
+    setCardio(null);
     setDate(today());
     setRestored(false);
     setOpenKey(null);
@@ -328,6 +335,7 @@ export function QuickLog({
       title: title.trim() || undefined,
       notes: notes.trim() || undefined,
       durationMin: numOrNull(duration) ? Math.round(numOrNull(duration)!) : null,
+      ...(cardio && { activity: cardio.activity, distanceM: cardio.distanceM }),
       exercises: items.map((i) => ({
         exerciseId: i.exerciseId,
         name: i.name,
