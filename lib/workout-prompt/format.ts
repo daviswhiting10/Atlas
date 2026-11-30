@@ -37,9 +37,10 @@ export function cardioLabel(c: ParsedCardio): string {
 export function summaryLine(w: ParsedWorkout): string {
   const n = w.exercises.length;
   const mixed = w.cardio != null && n > 0;
-  // What they said wins, as it is; an estimate has a ~. Mixed, durationMin is the cardio's alone: the length is estMinutes.
-  const said = !mixed && w.durationMin != null && w.durationMin > 0;
-  const mins = said ? w.durationMin : w.estMinutes;
+  // What they said wins, as it is; an estimate has a ~. Mixed, durationMin is the cardio's alone: the length is totalMin when
+  // said, else estMinutes.
+  const said = mixed ? (w.totalMin ?? 0) > 0 : w.durationMin != null && w.durationMin > 0;
+  const mins = said ? (mixed ? w.totalMin! : w.durationMin) : w.estMinutes;
   const approx = mins != null && mins > 0 ? `${said ? "" : "~"}${Math.round(mins)} min` : null;
   if (w.type === "cardio") return w.cardio ? cardioLabel({ ...w.cardio, minutes: w.cardio.minutes ?? w.durationMin }) : ["Cardio", approx].filter(Boolean).join(" · ");
   const lifts = `${n} ${n === 1 ? "exercise" : "exercises"}`;

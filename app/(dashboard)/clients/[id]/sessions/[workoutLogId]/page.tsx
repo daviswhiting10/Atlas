@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { sessionMinutes } from "@/lib/sessions/length";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -30,6 +31,8 @@ type SessionDetail = {
   id: string;
   date: string;
   durationMin: number | null;
+  /** The whole length when durationMin is only the cardio beside the lifts. */
+  totalMin?: number | null;
   rpeAvg: number | null;
   clientNotes: string | null;
   /** Both notes, by author. */
@@ -453,9 +456,9 @@ export default function SessionDetailPage() {
                 RPE {session.rpeAvg.toFixed(1)}
               </span>
             )}
-            {session.durationMin != null && (
+            {sessionMinutes(session) != null && (
               <span className="text-xs font-medium px-2 py-1 bg-muted rounded-full">
-                {session.durationMin}m
+                {sessionMinutes(session)}m
               </span>
             )}
           </div>

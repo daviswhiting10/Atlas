@@ -102,12 +102,15 @@ export function shapeWorkout(raw: unknown): { ok: true; workout: Omit<ParsedWork
   if (!lifts && durationMin == null) return { ok: false, error: "How long was it? Say the minutes (\"45-minute bike ride\")." };
   if (cardio && !lifts) cardio.minutes = durationMin;
   const est = whole(w.estMinutes, QUICK_LIMITS.duration);
+  // Mixed, a length they said for it all; one no longer than the cardio is the cardio's own minutes said again.
+  const totalMin = cardio && lifts && said != null && said > (cardio.minutes ?? 0) ? said : null;
   return {
     ok: true,
     workout: {
       type,
       title: w.title,
       durationMin,
+      totalMin,
       // What was said wins. Mixed, that is a length for it all (durationMin is only the cardio's); the AI often gives the
       // walk's own minutes there, so the estimate is at least the cardio plus about 2.5 minutes a set.
       estMinutes: cardio && lifts ? mixedMinutes(said, est, cardio.minutes, exercises) : (durationMin ?? est),
@@ -126,15 +129,22 @@ function mixedMinutes(said: number | null, est: number | null, cardio: number | 
   return Math.max(est ?? 0, (cardio ?? 0) + Math.round(2.5 * sets)) || null;
 }
 
-/** The session saveQuickSession takes, from a confirmed workout: cardio keeps its minutes and its kind (beside any lifts), lifting only minutes said. */
+/**
+ * The session saveQuickSession takes, from a confirmed workout: cardio keeps its minutes and its kind (beside any lifts), lifting
+ * only minutes said. Cardio beside lifts also keeps the whole length when it was said (never the estimate), and the words.
+ */
 export function quickSessionFrom(w: ParsedWorkout, date: string) {
   const durationMin = w.durationMin ?? (w.type === "cardio" ? w.estMinutes : null);
+  const mixed = w.cardio != null && w.exercises.length > 0;
+  const total = mixed ? w.totalMin : null;
   return {
     date,
     title: w.title.slice(0, QUICK_LIMITS.title),
     durationMin: durationMin && durationMin > 0 ? Math.min(QUICK_LIMITS.duration, Math.round(durationMin)) : null,
     activity: w.cardio?.activity ?? null,
     distanceM: w.cardio?.distanceM ?? null,
+    totalMin: total && total > 0 ? Math.min(QUICK_LIMITS.duration, Math.round(total)) : null,
+    ...(w.prompt?.trim() && { promptText: w.prompt.trim().slice(0, QUICK_LIMITS.promptText) }),
     exercises: w.exercises.map((e) => ({ exerciseId: e.exerciseId || null, name: e.name, sets: e.sets.map((s) => ({ weight: s.weight, reps: s.reps, band: null })) })),
   };
 }

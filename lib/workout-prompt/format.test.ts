@@ -36,6 +36,8 @@ describe("the confirmation sheet's wording", () => {
     expect(cardioLabel({ ...walk, minutes: null })).toBe("Walk");
     const one = ex([{ weight: 185, reps: 8 }]);
     expect(summaryLine(wo({ exercises: [one], cardio: walk, durationMin: 20, estMinutes: 23 }))).toBe("Walk + 1 exercise · ~23 min");
+    // A whole length said is shown as said, no ~.
+    expect(summaryLine(wo({ exercises: [one], cardio: walk, durationMin: 20, totalMin: 45, estMinutes: 45 }))).toBe("Walk + 1 exercise · 45 min");
     expect(summaryLine(wo({ type: "cardio", durationMin: 30, cardio: { activity: "RUN", label: "Run", minutes: 30, distanceM: 3219 } }))).toBe("Run · 30 min · 2 mi");
   });
 });

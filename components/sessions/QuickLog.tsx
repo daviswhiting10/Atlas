@@ -32,9 +32,12 @@ type Item = {
   touched: boolean;
   rows: Row[];
 };
-/** Cardio from the prompt box (a walk beside the lifts): not shown, carried through and saved on the session. */
-type Cardio = { activity: "WALK" | "RUN" | "OTHER"; distanceM: number | null };
-type Draft = { date: string; items: Item[]; title: string; notes: string; duration: string; cardio?: Cardio | null };
+/**
+ * Cardio from the prompt box: not shown, carried through and saved on the session. Beside lifts (`beside`), its minutes are
+ * carried too and the Duration field is the whole session's length.
+ */
+type Cardio = { activity: "WALK" | "RUN" | "OTHER"; distanceM: number | null; beside?: boolean; minutes?: number | null };
+type Draft = { date: string; items: Item[]; title: string; notes: string; duration: string; cardio?: Cardio | null; prompt?: string | null };
 
 export type QuickLogInitial = {
   id: string;
@@ -42,6 +45,9 @@ export type QuickLogInitial = {
   title: string | null;
   notes: string | null;
   durationMin: number | null;
+  /** The whole length of a session with cardio beside its lifts (durationMin is then the cardio's). */
+  totalMin?: number | null;
+  activity?: "WALK" | "RUN" | "OTHER" | null;
   exercises: Array<{ exerciseId: string; name: string; isNew: boolean; sets: QuickSet[] }>;
 };
 
@@ -113,10 +119,15 @@ export function QuickLog({
   );
   const [title, setTitle] = useState(initial?.title ?? "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
-  const [duration, setDuration] = useState(initial?.durationMin ? String(initial.durationMin) : "");
+  // A saved session with cardio beside its lifts: Duration is its whole length; the cardio's own minutes go back as they were.
+  const besideMin = initial?.activity && initial.exercises.length > 0 ? initial.durationMin : undefined;
+  const openMin = besideMin !== undefined ? initial?.totalMin : initial?.durationMin;
+  const [duration, setDuration] = useState(openMin ? String(openMin) : "");
   // Only a new session from the prompt box sets it; an edit never sends it, so the session keeps its own.
   const [cardio, setCardio] = useState<Cardio | null>(null);
-  const [more, setMore] = useState(Boolean(initial?.title || initial?.notes || initial?.durationMin));
+  // The words a new session from the prompt box was made from: carried, never shown, saved with it.
+  const [prompt, setPrompt] = useState<string | null>(null);
+  const [more, setMore] = useState(Boolean(initial?.title || initial?.notes || openMin));
   const [recent, setRecent] = useState<QuickExercise[]>([]);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<QuickExercise[]>([]);
@@ -154,9 +165,12 @@ export function QuickLog({
           setItems(next);
           setOpenKey(next[0]?.key ?? null);
           setTitle(w.title);
-          const mins = w.durationMin ?? null;
+          // Cardio beside lifts: the field is the whole length (only when said); the cardio's minutes are carried.
+          const beside = w.cardio != null && w.exercises.length > 0;
+          const mins = beside ? (w.totalMin ?? null) : (w.durationMin ?? null);
           if (mins) setDuration(String(Math.round(mins)));
-          if (w.cardio) setCardio({ activity: w.cardio.activity, distanceM: w.cardio.distanceM });
+          if (w.cardio) setCardio({ activity: w.cardio.activity, distanceM: w.cardio.distanceM, ...(beside && { beside, minutes: w.durationMin ?? null }) });
+          if (w.prompt) setPrompt(w.prompt);
           if (w.type === "circuit" && w.rounds) setNotes(`${w.rounds} ${w.rounds === 1 ? "round" : "rounds"}`);
           setMore(true);
           if (w.missingReps) setPromptHint("Add the reps, then Save.");
@@ -180,6 +194,7 @@ export function QuickLog({
           setNotes(d.notes ?? "");
           setDuration(d.duration ?? "");
           setCardio(d.cardio ?? null);
+          setPrompt(d.prompt ?? null);
           setRestored(true);
         } else {
           window.localStorage.removeItem(draftKey);
@@ -194,13 +209,13 @@ export function QuickLog({
   useEffect(() => {
     if (!ready) return;
     try {
-      const draft: Draft = { date, items, title, notes, duration, cardio };
+      const draft: Draft = { date, items, title, notes, duration, cardio, prompt };
       if (content(draft) === baseline.current) window.localStorage.removeItem(draftKey);
       else window.localStorage.setItem(draftKey, JSON.stringify(draft));
     } catch {
       /* storage unavailable: the save button still works */
     }
-  }, [ready, draftKey, date, items, title, notes, duration, cardio]);
+  }, [ready, draftKey, date, items, title, notes, duration, cardio, prompt]);
 
   useEffect(() => {
     quickLogStart({ clientId })
@@ -316,6 +331,7 @@ export function QuickLog({
     setNotes("");
     setDuration("");
     setCardio(null);
+    setPrompt(null);
     setDate(today());
     setRestored(false);
     setOpenKey(null);
@@ -328,14 +344,19 @@ export function QuickLog({
     setError(null);
     // The day the field shows now, not one from an earlier render (lib/day-field.ts).
     const day = dayFrom(dateRef, date);
+    const mins = numOrNull(duration) ? Math.round(numOrNull(duration)!) : null;
+    // Cardio beside lifts: durationMin stays the cardio's and the field is the whole length. Lifts all gone, the field is its length.
+    const held = cardio?.beside ? (cardio.minutes ?? null) : besideMin;
+    const lengths = held === undefined ? { durationMin: mins } : setCount > 0 ? { durationMin: held, totalMin: mins } : { durationMin: mins, totalMin: null };
     const res = await saveQuickSession({
       clientId,
       sessionId: initial?.id,
       date: day,
       title: title.trim() || undefined,
       notes: notes.trim() || undefined,
-      durationMin: numOrNull(duration) ? Math.round(numOrNull(duration)!) : null,
+      ...lengths,
       ...(cardio && { activity: cardio.activity, distanceM: cardio.distanceM }),
+      ...(!initial && prompt && { promptText: prompt }),
       exercises: items.map((i) => ({
         exerciseId: i.exerciseId,
         name: i.name,
