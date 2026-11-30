@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+// Imported here (the hoisted setup and mocks below run first), so loading the route counts against collection, not a test's timeout.
+import { POST } from "@/app/api/mcp/route";
 
 // Nothing here connects; the route and token modules import the client, which wants a URL at import time.
 vi.hoisted(() => {
@@ -54,7 +56,6 @@ describe("tokens", () => {
 
 describe("/api/mcp: which way in", () => {
   const post = async (headers: Record<string, string>) => {
-    const { POST } = await import("@/app/api/mcp/route");
     return POST(new Request("https://atlas.example/api/mcp", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: "{}" }));
   };
 
