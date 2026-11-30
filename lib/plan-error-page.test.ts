@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+// Imported here (the mocks below are hoisted above it), so loading the page counts against collection, not a test's timeout.
+import PlanError from "@/app/(client)/plan/error";
+import PlanPage from "@/app/(client)/plan/page";
 
 // The database connection drops mid-request: what Neon's driver threw in W4's fuzz run 111.
 const { drop } = vi.hoisted(() => ({ drop: Object.assign(new Error("Connection terminated unexpectedly"), { code: "ECONNRESET" }) }));
@@ -36,12 +39,10 @@ vi.mock("@/lib/athlete/data", () => ({
 
 describe("the Plan tab when the database connection drops", () => {
   it("the page throws (to its error screen) instead of drawing an empty plan", async () => {
-    const { default: PlanPage } = await import("@/app/(client)/plan/page");
     await expect(PlanPage({})).rejects.toBe(drop);
   });
 
   it("the error screen says Couldn't load your plan, with Try again, inside the tab", async () => {
-    const { default: PlanError } = await import("@/app/(client)/plan/error");
     const html = renderToStaticMarkup(h(PlanError, { error: drop, reset: () => {} }));
     expect(html).toContain("Couldn&#x27;t load your plan");
     expect(html).toContain("Try again");

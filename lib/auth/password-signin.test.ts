@@ -7,6 +7,8 @@ vi.mock("next/headers", () => ({ headers: () => new Headers({ "x-forwarded-for":
 vi.mock("@/lib/auth", () => ({ auth: async () => env.session, unstable_update: async () => null }));
 vi.mock("@/lib/email", () => ({ sendEmail: async () => {} }));
 vi.mock("@/lib/guest", () => ({ GUEST_EMAIL_DOMAIN: "guest.atlas.local", createAthlete: async () => ({}) }));
+// Not a test of the hash: scrypt at 1/128 of the cost (lib/auth/test-scrypt.ts; lib/password.test.ts tests the real one).
+vi.mock("crypto", async (real) => (await import("@/lib/auth/test-scrypt")).cheapScrypt(await real()));
 
 import { addUser, db, resetDb } from "@/lib/auth/test-db";
 import { verifyPassword } from "@/lib/password";
@@ -42,5 +44,5 @@ describe("set a password, sign out, sign in with email and password (regression:
     // A wrong password, or an address with a typo, is refused (the same answer either way).
     expect(await passwordSignIn({ email: "will@icloud.com", password: "not her password" }, headers())).toBeNull();
     expect(await passwordSignIn({ email: "will@icloud.con", password: PASSWORD }, headers())).toBeNull();
-  }, 20_000);
+  });
 });
