@@ -12,7 +12,7 @@ export async function getClients(workspaceId: string) {
       _count: { select: { sessionNotes: true, programAssignments: true, workoutLogs: true } },
       // The latest finished session, for "Logged today" on the roster.
       workoutLogs: { where: { completedAt: { not: null } }, orderBy: { date: "desc" }, take: 1, select: { date: true } },
-      // The live plan's workouts around now, for "3/4 this week" (the week is worked out per plan below).
+      // The live plan's workouts, for "3/4 this week" (the week is worked out per plan below, by the day rule).
       programAssignments: {
         where: { status: "ACTIVE" },
         orderBy: { createdAt: "desc" },
@@ -20,8 +20,8 @@ export async function getClients(workspaceId: string) {
         select: {
           startDate: true,
           assignedWorkouts: {
-            where: { scheduledDate: { gte: new Date(now.getTime() - 8 * 86_400_000), lte: new Date(now.getTime() + 8 * 86_400_000) } },
-            select: { scheduledDate: true, status: true, workoutLog: { select: { completedAt: true } } },
+            // Every workout of the plan (ids, dates and done only): the week is the plan week of up next, found in plan order.
+            select: { id: true, order: true, scheduledDate: true, status: true, workoutLog: { select: { completedAt: true } } },
           },
         },
       },
@@ -30,7 +30,7 @@ export async function getClients(workspaceId: string) {
   // Plain objects out: the roster page reads `thisWeek`, not the plan's workouts.
   return clients.map(({ programAssignments, ...c }) => {
     const plan = programAssignments[0];
-    const thisWeek = plan ? weekCount(plan.startDate, plan.assignedWorkouts.map((w) => ({ scheduledDate: w.scheduledDate, status: w.status, done: !!w.workoutLog?.completedAt })), now) : null;
+    const thisWeek = plan ? weekCount(plan.startDate, plan.assignedWorkouts.map((w) => ({ id: w.id, order: w.order, scheduledDate: w.scheduledDate, status: w.status, done: !!w.workoutLog?.completedAt })), now) : null;
     return { ...c, thisWeek };
   });
 }

@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { planWorkoutStatus } from "@/lib/sessions/status";
-import { weekOf } from "@/lib/athlete/sessions";
-import { nextInPlan } from "./plan-order";
+import { iso, localDay, weekOf } from "@/lib/athlete/sessions";
+import { planSchedule } from "./schedule";
 import { storedPrefs } from "./overview";
 import type { Prefs } from "./generator";
 import type { YouPlan } from "@/lib/athlete/you-summary";
@@ -43,13 +43,13 @@ export function summarizePlan(a: Row, fallbackPrefs: Prefs | null): YouPlan {
   const start = a.startDate.getTime();
   const workouts = [...a.assignedWorkouts]
     .sort((x, y) => x.scheduledDate.getTime() - y.scheduledDate.getTime() || x.order - y.order)
-    .map((w) => ({ order: w.order, week: weekOf(w.scheduledDate.getTime(), start), status: planWorkoutStatus(w.status as never, w.workoutLog as never) }));
-  const totalWeeks = workouts.reduce((m, w) => Math.max(m, w.week), 1);
-  const next = nextInPlan(workouts);
+    .map((w) => ({ id: w.id, order: w.order, date: iso(w.scheduledDate), week: weekOf(w.scheduledDate.getTime(), start), status: planWorkoutStatus(w.status as never, w.workoutLog as never) }));
+  // The day rule (lib/plan/schedule): the same week as Today, the Plan calendar and the coach.
+  const { currentWeek, totalWeeks } = planSchedule(workouts, localDay(new Date(), "UTC"), "UTC");
   return {
     name: a.name,
     goalText: (a.goalText ?? prefs?.goalText ?? null)?.trim() || null,
-    week: next?.week ?? totalWeeks,
+    week: currentWeek,
     totalWeeks,
     done: workouts.filter((w) => w.status === "LOGGED").length,
     total: workouts.filter((w) => w.status !== "SKIPPED").length,

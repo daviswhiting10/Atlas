@@ -11,6 +11,8 @@ import { RefreshWhileEmpty } from "@/components/athlete/RefreshWhileEmpty";
 import { SomethingElse } from "@/components/athlete/SomethingElse";
 import { WeekNoteCard } from "@/components/plan/WeekNoteCard";
 import { noteForWeek } from "@/lib/plan/week-notes";
+import { planSchedule } from "@/lib/plan/schedule";
+import { localDay } from "@/lib/athlete/sessions";
 
 const label = "text-[13px] font-semibold uppercase tracking-[0.1em] text-ink-mute";
 
@@ -28,6 +30,8 @@ export function TodayScreen({
   log,
   prompt,
   base = "",
+  timeZone = "UTC",
+  today = localDay(new Date(), timeZone),
 }: {
   athlete: Pick<Athlete, "firstName" | "isDemo" | "isGuest" | "isCoach" | "selfServe" | "prefs">;
   plan: PlanOverview | null;
@@ -43,17 +47,24 @@ export function TodayScreen({
   prompt?: ReactNode;
   /** Prefix for this screen's links ("/demo" keeps the demo inside /demo). */
   base?: string;
+  /** The athlete's timezone and today's day in it ("yyyy-mm-dd"): a plan workout done today shows as done. */
+  timeZone?: string;
+  today?: string;
 }) {
-  const next = plan?.nextUp ?? null;
+  // The day rule (lib/plan/schedule): up next and its week, and what was already done today, the same as the Plan calendar.
+  const schedule = plan ? planSchedule(plan.workouts, today, timeZone) : null;
+  const next = schedule?.next ?? null;
+  const currentWeek = schedule?.currentWeek ?? 1;
+  const doneToday = schedule?.doneToday ?? [];
   const empty = todayEmptyState({ hasPlan: !!plan, selfServe: athlete.selfServe, isCoach: athlete.isCoach, isGuest: athlete.isGuest });
   // The real Today (it has the + Log button) shows two doors: the plan workout, and "Something else". The demo keeps one.
   const doors = !!log && plan != null && next != null;
   const lighterWeek = plan != null && plan.lighterWeeks && next != null && next.week % BLOCK_WEEKS === 0;
   // This week, at a glance: the plan's workouts for the week, done or not. Shown once one is done (never a row of zeros).
-  const week = plan ? plan.workouts.filter((w) => w.week === plan.currentWeek && w.status !== "SKIPPED") : [];
+  const week = plan ? plan.workouts.filter((w) => w.week === currentWeek && w.status !== "SKIPPED") : [];
   const done = week.filter((w) => w.status === "LOGGED").length;
   // The note pinned to this week of the plan, if the coach wrote one.
-  const weekNote = plan ? noteForWeek(plan.weekNotes, plan.currentWeek) : null;
+  const weekNote = plan ? noteForWeek(plan.weekNotes, currentWeek) : null;
 
   return (
     <div className="space-y-14 pt-4">
@@ -67,7 +78,7 @@ export function TodayScreen({
         {goal && <div className="mt-3 empty:hidden">{goal}</div>}
         {plan && next && (
           <p className="tnum mt-2 text-[14px] text-ink-mute" data-testid="plan-line">
-            Week {plan.currentWeek} of {plan.totalWeeks}
+            Week {currentWeek} of {plan.totalWeeks}
             {week.length > 0 ? ` · ${done}/${week.length} this week` : ""}
           </p>
         )}
@@ -76,10 +87,19 @@ export function TodayScreen({
       {!plan && athlete.selfServe && <PendingPlan />}
 
       {plan && next && (
-        <div className={doors ? "space-y-5" : undefined}>
+        <div className={doors || doneToday.length > 0 ? "space-y-5" : undefined}>
+          {/* Today's plan workout is done: it shows as done, and the next one (drawn on tomorrow) is "Up next". */}
+          {doneToday.map((w) => (
+            <p key={w.id} className="rise flex items-center gap-2 text-[15px] text-ink-soft" data-testid="done-today">
+              <span aria-hidden className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-signal text-[13px] font-bold text-dusk-button-text">✓</span>
+              <span className="min-w-0 truncate">
+                <span className="text-ink">{w.name}</span> · Done today
+              </span>
+            </p>
+          ))}
           <section className={doors ? "rise rounded-2xl border border-line p-4" : "rise"}>
             <p className={label}>
-              Week {next.week}
+              {doneToday.length > 0 ? "Up next · " : ""}Week {next.week}
               {lighterWeek ? " · Lighter week" : ""}
             </p>
             <h2 className="mt-3 text-[40px] font-semibold leading-none tracking-[-0.04em] text-ink [overflow-wrap:anywhere]">{next.name}</h2>

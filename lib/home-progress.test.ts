@@ -18,7 +18,7 @@ describe("Today is focused: the challenge, the workout, one line of progress, an
     expect(line).toBeLessThan(w);
   });
   it("the one line reads 'Week 1 of 4 · 3/4 this week'", () => {
-    expect(today).toContain("Week {plan.currentWeek} of {plan.totalWeeks}");
+    expect(today).toContain("Week {currentWeek} of {plan.totalWeeks}");
     expect(today).toContain("` · ${done}/${week.length} this week`");
   });
   it("no strength curve and no heatmap on Today: they are on Progress", () => {

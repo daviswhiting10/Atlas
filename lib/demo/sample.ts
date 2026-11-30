@@ -193,6 +193,7 @@ function summary(week: number, wo: (typeof WORKOUTS)[number]): WorkoutSummary {
   return {
     id: workoutId(week, wo.key),
     name: wo.name,
+    order: (week - 1) * 7 + wo.dayOffset,
     week,
     date: dayOf(week, wo.dayOffset),
     status: done ? "LOGGED" : skipped ? "SKIPPED" : "PLANNED",

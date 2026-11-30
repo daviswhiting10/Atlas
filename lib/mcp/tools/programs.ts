@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { nextInPlan } from "@/lib/plan/plan-order";
+import { planSchedule } from "@/lib/plan/schedule";
 import { isLighterWeek, lighterWeeksOn } from "@/lib/plan/lighter";
 import { prisma } from "@/lib/db/client";
 import { getClient } from "@/lib/db/clients";
@@ -9,7 +9,7 @@ import { AICapError } from "@/lib/coach/self-serve-rules";
 import { loadMethodology } from "@/lib/ai/methodology-loader";
 import { buildProgramPrompt } from "@/lib/ai/prompts/program";
 import { displayName } from "@/lib/plan/catalog";
-import { iso, weekOf } from "@/lib/athlete/sessions";
+import { iso, localDay, weekOf } from "@/lib/athlete/sessions";
 import { structure } from "@/lib/workouts/structure";
 import { ALL_ROLES, COACH_ROLES } from "../auth";
 import { notFound, rateLimited } from "../context";
@@ -59,12 +59,15 @@ export const getActiveProgram = clientTool({
         }),
       };
     });
-    // In plan order, like Today and Plan: an unlogged workout from an earlier date is still next.
+    // The day rule (lib/plan/schedule), like Today, Plan and the coach's pages: plan order, so an unlogged workout from an earlier date is still next.
     const orderOf = new Map(assignment.assignedWorkouts.map((w) => [w.id, w.order]));
-    const nextId = nextInPlan(workouts.map((w) => ({ id: w.assignedWorkoutId, week: w.week, status: w.status, order: orderOf.get(w.assignedWorkoutId)! })))?.id;
-    const next = workouts.find((w) => w.assignedWorkoutId === nextId) ?? null;
-    const totalWeeks = workouts.reduce((m, w) => Math.max(m, w.week), 1);
-    const currentWeek = next?.week ?? totalWeeks;
+    const s = planSchedule(
+      workouts.map((w) => ({ id: w.assignedWorkoutId, week: w.week, date: w.scheduledDate, status: w.status, order: orderOf.get(w.assignedWorkoutId)! })),
+      localDay(new Date(), "UTC"),
+      "UTC"
+    );
+    const next = workouts.find((w) => w.assignedWorkoutId === s.next?.id) ?? null;
+    const { totalWeeks, currentWeek } = s;
 
     return {
       client: client.fullName,

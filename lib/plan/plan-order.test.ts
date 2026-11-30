@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { inPlanOrder, nextInPlan } from "./plan-order";
+import { inPlanOrder } from "./plan-order";
+import { planSchedule } from "./schedule";
 
-const w = (name: string, order: number, week: number, status = "PLANNED") => ({ name, order, week, status });
+const w = (name: string, order: number, week: number, status = "PLANNED") => ({ id: name, date: "2026-11-30", name, order, week, status });
+const nextInPlan = (list: ReturnType<typeof w>[]) => planSchedule(list, "2026-11-30", "UTC").next;
 
 describe("up next in plan order", () => {
   it("is the first unlogged workout in plan order, even when its date is in the past or later than the rest", () => {

@@ -1,5 +1,5 @@
 /**
- * The client page's week view, read from the live plan: this plan week's workouts (done or not), whether it is a
+ * The client page's week view, read from the live plan: the plan week of up next (lib/plan/schedule, the week the client sees), its workouts (done or not), whether it is a
  * lighter week, and which lifts the plan leads its workouts with. Nothing is stored.
  */
 
@@ -19,6 +19,8 @@ export async function loadWeek({ clientId, workspaceId, now = new Date() }: { cl
       assignedWorkouts: {
         orderBy: { order: "asc" },
         select: {
+          id: true,
+          order: true,
           name: true,
           scheduledDate: true,
           status: true,
@@ -32,7 +34,7 @@ export async function loadWeek({ clientId, workspaceId, now = new Date() }: { cl
   if (!plan) return null;
   const week = weekChips(
     plan.startDate,
-    plan.assignedWorkouts.map((w) => ({ name: w.name, scheduledDate: w.scheduledDate, status: w.status, done: !!w.workoutLog?.completedAt })),
+    plan.assignedWorkouts.map((w) => ({ id: w.id, order: w.order, name: w.name, scheduledDate: w.scheduledDate, status: w.status, done: !!w.workoutLog?.completedAt })),
     now
   );
   if (!week) return null;
