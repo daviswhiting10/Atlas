@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { clientCountLine } from "@/lib/coach/self-serve-rules";
 import { useState } from "react";
 import { applyFilter, type DashFilter, type DashRow } from "@/lib/coach/dashboard";
 import { cn } from "@/lib/utils";
@@ -48,7 +49,8 @@ function Card({ r }: { r: DashRow }) {
   );
 }
 
-export function DashboardView({ rows }: { rows: DashRow[] }) {
+/** `room`: a self-serve coach's "N of 3" (null for everyone else). */
+export function DashboardView({ rows, room = null }: { rows: DashRow[]; room?: { used: number; limit: number } | null }) {
   const [filter, setFilter] = useState<DashFilter>("all");
   const counts = { all: rows.length, overdue: rows.filter((r) => r.standing === "overdue").length, today: rows.filter((r) => r.trainedToday).length };
   const shown = applyFilter(rows, filter);
@@ -61,7 +63,9 @@ export function DashboardView({ rows }: { rows: DashRow[] }) {
     <div>
       <div className="rise flex items-baseline justify-between gap-3">
         <h1 className="text-4xl leading-none text-ink">Clients</h1>
-        <p className="text-[14px] text-ink-soft">{rows.length} active</p>
+        <p className="text-[14px] text-ink-soft">
+          {rows.length} active{room && <> · {clientCountLine(room.used, room.limit)}</>}
+        </p>
       </div>
       {rows.length === 0 ? (
         <div className="mt-6 rounded-[20px] border border-line bg-paper p-7 text-center">

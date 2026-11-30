@@ -21,6 +21,10 @@ describe("decide: signed out", () => {
     expect(decide("/set-password", null)).toEqual(go("/login"));
     expect(decide("/api/clients", null)).toEqual({ kind: "json", status: 401, error: "Unauthorized" });
   });
+  it("opens the coach sign-up (/start/coach) to a visitor", () => {
+    expect(decide("/start/coach", null)).toEqual(next);
+    expect(decide("/start-coach", null)).toEqual(go("/login"));
+  });
   it("doesn't treat a look-alike path as public", () => {
     expect(decide("/login-admin", null)).toEqual(go("/login"));
   });
@@ -33,6 +37,10 @@ describe("decide: signed in", () => {
   it("sends the marketing and sign-in pages home", () => {
     expect(decide("/login", coach)).toEqual(go("/dashboard"));
     expect(decide("/", athlete)).toEqual(go("/today"));
+  });
+  it("sends a signed-in visitor on the coach sign-up home, whatever the role", () => {
+    expect(decide("/start/coach", coach)).toEqual(go("/dashboard"));
+    expect(decide("/start/coach", athlete)).toEqual(go("/today"));
   });
   it("keeps athletes in the athlete app (and /api/mcp)", () => {
     expect(decide("/today", athlete)).toEqual(next);

@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 // The writer imports createClient, which imports the DB client; nothing here touches a database.
 vi.mock("@/lib/db/client", () => ({ prisma: {} }));
+// The self-serve client limit reads the database; these coaches have none (lib/coach/self-serve.db.test.ts tests it).
+vi.mock("@/lib/coach/self-serve-limits", () => ({ assertRoomForClient: async () => {} }));
 
 import { guessMapping, normalizeEmail, normalizeRow, parseDate, parseGoal, parseStatus, planImport, summarize, type ColumnRole, type ExistingClient } from "./import";
 import { CSV_SOURCE, runImport, type ImportDb } from "./import-run";

@@ -33,6 +33,8 @@ export const POLICIES = {
   resetIp: { kind: "requests", max: 10, windowMs: 60 * MIN },
   /** New demos from one connection: 6 an hour. The overall cap (10 an hour) is what protects the database; this only stops one connection hogging it, so an office sharing one address isn't locked out. */
   demoIp: { kind: "requests", max: 6, windowMs: 60 * MIN },
+  /** New self-serve coaches from one connection: 3 an hour (each writes an account and a sample client's month of sessions). */
+  coachSignupIp: { kind: "requests", max: 3, windowMs: 60 * MIN },
   /** Sign-in link emails: 5 an hour per address, 20 per connection. */
   linkEmail: { kind: "requests", max: 5, windowMs: 60 * MIN },
   linkIp: { kind: "requests", max: 20, windowMs: 60 * MIN },

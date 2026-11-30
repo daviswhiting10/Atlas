@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
 import { NextResponse } from "next/server";
+import { AICapError, ClientLimitError } from "@/lib/coach/self-serve-rules";
 
 export type AuthContext = {
   userId: string;
@@ -79,6 +80,12 @@ export function withWorkspace<P extends Record<string, string> = Record<string, 
       );
     }
 
-    return handler(req, { userId: session.user.id, workspaceId }, ctx);
+    try {
+      return await handler(req, { userId: session.user.id, workspaceId }, ctx);
+    } catch (err) {
+      // A self-serve coach's limits (lib/coach/self-serve-rules.ts): the message is shown as it is.
+      if (err instanceof AICapError || err instanceof ClientLimitError) return NextResponse.json({ error: err.message }, { status: err.status });
+      throw err;
+    }
   };
 }
