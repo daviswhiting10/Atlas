@@ -3,6 +3,15 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+// Imported here (the mocks below are hoisted above it), so loading the screens counts against collection, not a test's timeout.
+import { TodayScreen } from "@/components/athlete/TodayScreen";
+import { YouScreen } from "@/components/athlete/YouScreen";
+import { WeekNotesList } from "@/components/plan/WeekNoteCard";
+import { decide } from "@/lib/auth/route-policy";
+import { demoActions } from "./actions";
+import { exitTo } from "./exit";
+import * as s from "./sample";
+import { demoStore } from "./store";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {}, push() {} }), usePathname: () => "/demo", }));
 vi.mock("@/lib/auth", () => ({ auth: async () => null }));
@@ -30,7 +39,6 @@ describe("the demo reads no database", () => {
 
 describe("the sample athlete", () => {
   it("is the spec's Alex: Upper / Lower week 20 of 24, 81 sessions over 26 weeks, bench 135 → 180, squat 195, deadlift 265", async () => {
-    const s = await import("./sample");
     expect(s.DEMO_PLAN).toMatchObject({ name: "Upper / Lower", totalWeeks: 24, currentWeek: 20 });
     expect(s.DEMO_PLAN.nextUp?.name).toBe("Upper A");
     expect(s.DEMO_SESSIONS).toHaveLength(81);
@@ -44,7 +52,6 @@ describe("the sample athlete", () => {
   });
 
   it("today's workout is half done: bench 175×8, 175×8, 180×7 with set 4 at 185 waiting; the row done; 20 sets in all", async () => {
-    const s = await import("./sample");
     const l = s.demoLoggerData(s.DEMO_PLAN.nextUp!.id)!;
     const bench = l.exercises[0];
     expect(bench.sets.map((x) => [x.weight, x.reps, x.done])).toEqual([[175, 8, true], [175, 8, true], [180, 7, true], [185, 8, false]]);
@@ -54,7 +61,6 @@ describe("the sample athlete", () => {
   });
 
   it("every set that isn't logged yet has its reps (top of the range) and weight filled in, in every demo workout", async () => {
-    const s = await import("./sample");
     const ids = s.DEMO_PLAN.workouts.map((x) => x.id);
     let checked = 0;
     for (const id of ids) {
@@ -74,9 +80,6 @@ describe("the sample athlete", () => {
 
 describe("week notes in the demo", () => {
   it("Today shows week 20's note; Plan shows it and the weeks to come", async () => {
-    const s = await import("./sample");
-    const { TodayScreen } = await import("@/components/athlete/TodayScreen");
-    const { WeekNotesList } = await import("@/components/plan/WeekNoteCard");
     const today = renderToStaticMarkup(h(TodayScreen, { athlete: s.DEMO_ATHLETE, plan: s.DEMO_PLAN, goal: null, base: "/demo" }));
     expect(today).toContain("Week 20 note · Coach Jess");
     expect(today).toContain("Deload week next");
@@ -91,8 +94,6 @@ describe("week notes in the demo", () => {
 
 describe("Connect your AI is not in the demo", () => {
   it("/demo/you has no Connect your AI (no account to make a token for); a real athlete's You has it", async () => {
-    const s = await import("./sample");
-    const { YouScreen } = await import("@/components/athlete/YouScreen");
     expect(renderToStaticMarkup(h(YouScreen, { athlete: s.DEMO_ATHLETE, base: "/demo" }))).not.toContain("Connect your AI");
     expect(renderToStaticMarkup(h(YouScreen, { athlete: s.DEMO_ATHLETE }))).toContain("Connect your AI");
   });
@@ -101,9 +102,6 @@ describe("Connect your AI is not in the demo", () => {
 describe("saves stay in memory; Reset restores exactly the sample", () => {
   it("a tick is kept for this tab, Reset empties it, and nothing is sent anywhere", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const { demoActions } = await import("./actions");
-    const { demoStore } = await import("./store");
-    const s = await import("./sample");
     const l = s.demoLoggerData(s.DEMO_PLAN.nextUp!.id)!;
     const set4 = l.exercises[0].sets[3];
     const res = await demoActions.saveSet({ assignedWorkoutId: l.id, aweId: l.exercises[0].aweId, setNumber: 4, weight: 185, reps: 6, done: true, setLogId: null });
@@ -119,14 +117,12 @@ describe("saves stay in memory; Reset restores exactly the sample", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
   it("changing the plan isn't part of the demo", async () => {
-    const { demoActions } = await import("./actions");
     expect(await demoActions.planRemoveExercise({ aweId: "a", workoutId: "w" })).toMatchObject({ ok: false });
   });
 });
 
 describe("Exit", () => {
   it("goes back to a page on this site, never off-site and never into the demo", async () => {
-    const { exitTo } = await import("./exit");
     expect(exitTo("/you")).toBe("/you");
     expect(exitTo("/plan?view=all")).toBe("/plan?view=all");
     expect(exitTo(null)).toBe("/");
@@ -136,7 +132,6 @@ describe("Exit", () => {
 
 describe("the way in", () => {
   it("/demo is open signed in or out; the Me ⋯ menu links to it with where you came from", async () => {
-    const { decide } = await import("@/lib/auth/route-policy");
     expect(decide("/demo", null)).toEqual({ kind: "next" });
     expect(decide("/demo/workouts/x", null)).toEqual({ kind: "next" });
     expect(decide("/demo", { role: "CLIENT", needsPassword: false, guest: false })).toEqual({ kind: "next" });
