@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The session, request headers, email and database, simulated.
 const env = vi.hoisted(() => ({
@@ -6,7 +6,11 @@ const env = vi.hoisted(() => ({
   ip: "203.0.113.9",
   sent: [] as Array<{ to: string; devNote: string }>,
   updates: [] as unknown[],
+  sendMs: 0, // how long sending an email takes
 }));
+
+// Not a test of the hash: scrypt at 1/128 of the cost (lib/auth/test-scrypt.ts; lib/password.test.ts tests the real one).
+vi.mock("crypto", async (real) => (await import("@/lib/auth/test-scrypt")).cheapScrypt(await real()));
 
 vi.mock("@/lib/db/client", async () => ({ prisma: (await import("@/lib/auth/test-db")).fakePrisma }));
 vi.mock("next/headers", () => ({ headers: () => new Headers({ "x-forwarded-for": env.ip }) }));
@@ -19,6 +23,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/email", () => ({
   sendEmail: async (msg: { to: string; devNote: string }) => {
+    if (env.sendMs) await new Promise((r) => setTimeout(r, env.sendMs));
     env.sent.push(msg);
   },
 }));
@@ -42,15 +47,31 @@ beforeEach(async () => {
   env.ip = `203.0.113.${++testNo}`; // each test from its own connection (the sign-up limiter is in memory)
   env.sent.length = 0;
   env.updates.length = 0;
+  env.sendMs = 0;
   oldHash ||= await hashPassword("the old one, long enough");
 });
+
+// A reset request always takes 1.5 s, padded with a timer (so the time doesn't tell whether an
+// account exists). Tests that ask for one run on fake time and move the clock on instead of waiting.
+const RESET_REQUEST_MS = 1500;
+const fakeTime = () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "Date"] }));
+  afterEach(() => void vi.useRealTimers());
+};
+async function request(email: string) {
+  const answer = requestPasswordReset({ email });
+  await vi.advanceTimersByTimeAsync(RESET_REQUEST_MS);
+  return answer;
+}
 
 const tokenFrom = (devNote: string) => new URL(devNote.replace(/^Link\s*:\s*/, "")).searchParams.get("token")!;
 
 describe("requestPasswordReset", () => {
+  fakeTime();
+
   it("sends a link to an existing account", async () => {
     addUser({ id: "u1", email: "sam@example.com", passwordHash: oldHash });
-    expect(await requestPasswordReset({ email: " Sam@Example.com " })).toEqual({ ok: true });
+    expect(await request(" Sam@Example.com ")).toEqual({ ok: true });
     expect(env.sent).toHaveLength(1);
     expect(env.sent[0].to).toBe("sam@example.com");
     expect(db.resets).toHaveLength(1);
@@ -59,8 +80,8 @@ describe("requestPasswordReset", () => {
 
   it("gives the same answer, and sends nothing, for unknown and guest addresses", async () => {
     addUser({ id: "g1", email: "g-1@guest.atlas.local" });
-    expect(await requestPasswordReset({ email: "nobody@example.com" })).toEqual({ ok: true });
-    expect(await requestPasswordReset({ email: "g-1@guest.atlas.local" })).toEqual({ ok: true });
+    expect(await request("nobody@example.com")).toEqual({ ok: true });
+    expect(await request("g-1@guest.atlas.local")).toEqual({ ok: true });
     expect(env.sent).toHaveLength(0);
     expect(db.resets).toHaveLength(0);
   });
@@ -68,29 +89,32 @@ describe("requestPasswordReset", () => {
   it("also sends to link-only and Google accounts (they're offered a password)", async () => {
     addUser({ id: "u1", email: "link@example.com" });
     addUser({ id: "u2", email: "goog@example.com", google: true });
-    await requestPasswordReset({ email: "link@example.com" });
-    await requestPasswordReset({ email: "goog@example.com" });
+    await request("link@example.com");
+    await request("goog@example.com");
     expect(env.sent.map((m) => m.to)).toEqual(["link@example.com", "goog@example.com"]);
   });
 
-  it("takes the same time whether or not the account exists", async () => {
+  it("answers at the same moment whether or not the account exists, even when sending is slow", async () => {
     addUser({ id: "u1", email: "sam@example.com" });
-    const time = async (email: string) => {
-      const t = Date.now();
-      await requestPasswordReset({ email });
-      return Date.now() - t;
-    };
-    const [known, unknown] = [await time("sam@example.com"), await time("nobody@example.com")];
-    expect(known).toBeGreaterThanOrEqual(1490);
-    expect(unknown).toBeGreaterThanOrEqual(1490);
-    expect(Math.abs(known - unknown)).toBeLessThan(150);
-  }, 10_000);
+    addUser({ id: "g1", email: "g-1@guest.atlas.local" });
+    env.sendMs = 400;
+    for (const email of ["sam@example.com", "nobody@example.com", "g-1@guest.atlas.local"]) {
+      let answered = false;
+      const answer = requestPasswordReset({ email }).then((r) => ((answered = true), r));
+      await vi.advanceTimersByTimeAsync(RESET_REQUEST_MS - 1);
+      expect(answered, email).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(answered, email).toBe(true);
+      expect(await answer).toEqual({ ok: true });
+    }
+    expect(env.sent.map((m) => m.to)).toEqual(["sam@example.com"]); // the slow send was inside the 1.5 s, not on top of it
+  });
 
   it("stops after 3 an hour for one address, with the same answer", async () => {
     addUser({ id: "u1", email: "sam@example.com" });
-    for (let i = 0; i < 4; i++) expect(await requestPasswordReset({ email: "sam@example.com" })).toEqual({ ok: true });
+    for (let i = 0; i < 4; i++) expect(await request("sam@example.com")).toEqual({ ok: true });
     expect(env.sent).toHaveLength(3);
-  }, 15_000);
+  });
 
   it("says so when the address isn't an address", async () => {
     expect(await requestPasswordReset({ email: "nope" })).toEqual({ ok: false, error: "That doesn't look like an email address." });
@@ -98,8 +122,10 @@ describe("requestPasswordReset", () => {
 });
 
 describe("resetPassword", () => {
+  fakeTime();
+
   async function linkFor(email: string) {
-    await requestPasswordReset({ email });
+    await request(email);
     return tokenFrom(env.sent.at(-1)!.devNote);
   }
 
@@ -112,7 +138,7 @@ describe("resetPassword", () => {
     expect(await verifyPassword(GOOD, u.passwordHash)).toBe(true);
     expect(u.passwordChangedAt).toBeInstanceOf(Date); // every older session is signed out
     expect(u.passwordPromptAfter).toBeNull();
-  }, 10_000);
+  });
 
   it("warns about a weak-looking password without using up the link; the person can use it anyway; the worst are always refused", async () => {
     addUser({ id: "u1", email: "sam@example.com", passwordHash: oldHash });
@@ -124,7 +150,7 @@ describe("resetPassword", () => {
     // "Use it anyway": the very same weak-looking password is accepted, and the link is used up only now.
     expect(await resetPassword({ token, password: "football123", allowWeak: true })).toMatchObject({ ok: true });
     expect(db.users.get("u1")!.passwordHash).not.toBe(oldHash);
-  }, 10_000);
+  });
 
   it("refuses the same link a second time", async () => {
     addUser({ id: "u1", email: "sam@example.com" });
@@ -133,7 +159,7 @@ describe("resetPassword", () => {
     const again = await resetPassword({ token, password: "another long passphrase" });
     expect(again).toMatchObject({ ok: false, expired: true });
     expect(await verifyPassword(GOOD, db.users.get("u1")!.passwordHash)).toBe(true);
-  }, 10_000);
+  });
 
   it("refuses an older link once a newer one was asked for", async () => {
     addUser({ id: "u1", email: "sam@example.com" });
@@ -141,7 +167,7 @@ describe("resetPassword", () => {
     const second = await linkFor("sam@example.com");
     expect(await resetPassword({ token: first, password: GOOD })).toMatchObject({ ok: false, expired: true });
     expect(await resetPassword({ token: second, password: GOOD })).toMatchObject({ ok: true });
-  }, 10_000);
+  });
 
   it("leaves the link unused if saving the password fails", async () => {
     addUser({ id: "u1", email: "sam@example.com", passwordHash: oldHash });
@@ -150,7 +176,7 @@ describe("resetPassword", () => {
     await expect(resetPassword({ token, password: GOOD })).rejects.toThrow();
     expect(db.users.get("u1")!.passwordHash).toBe(oldHash);
     expect(await resetPassword({ token, password: GOOD })).toMatchObject({ ok: true });
-  }, 10_000);
+  });
 
   it("clears the address's sign-in limits afterwards", async () => {
     addUser({ id: "u1", email: "sam@example.com" });
@@ -159,7 +185,7 @@ describe("resetPassword", () => {
     for (const key of keys) db.throttle.set(key, { key, count: 30, windowStart: new Date(), blockedUntil: new Date(Date.now() + 600_000), updatedAt: new Date() });
     await resetPassword({ token, password: GOOD });
     for (const key of keys) expect(db.throttle.has(key)).toBe(false);
-  }, 10_000);
+  });
 
   it("refuses junk tokens", async () => {
     expect(await resetPassword({ token: "nope", password: GOOD })).toMatchObject({ ok: false, expired: true });
@@ -192,7 +218,7 @@ describe("setAccountPassword", () => {
     expect(db.users.get("u1")!.passwordHash).toBeNull();
     expect(await setAccountPassword({ password: "football123", allowWeak: true })).toEqual({ ok: true });
     expect(db.users.get("u1")!.passwordHash).not.toBeNull();
-  }, 10_000);
+  });
   it("only the 10-character minimum blocks, even with 'use it anyway'; the most common passwords are a warning; the email is ignored", async () => {
     addUser({ id: "u1", email: "jordanlee@example.com" });
     env.session = { user: { id: "u1", role: "TRAINER" } };
@@ -203,7 +229,7 @@ describe("setAccountPassword", () => {
     db.users.get("u1")!.passwordHash = null;
     // Containing the email's name is no longer a rule at all: no warning, no refusal.
     expect(await setAccountPassword({ password: "jordanlee-squats-2026" })).toEqual({ ok: true });
-  }, 10_000);
+  });
 
   it("needs the current password to change one, and counts wrong ones: 5 free, then a wait", async () => {
     addUser({ id: "u1", email: "sam@example.com", passwordHash: oldHash });
@@ -212,7 +238,7 @@ describe("setAccountPassword", () => {
     // The 6th wrong one started a wait: now even the right one has to wait.
     expect(await setAccountPassword({ password: GOOD, current: "the old one, long enough" })).toEqual({ ok: false, error: "Too many wrong tries. Try again in 1 min." });
     expect(db.users.get("u1")!.passwordHash).toBe(oldHash);
-  }, 20_000);
+  });
 
   it("changes it with the right current password", async () => {
     addUser({ id: "u1", email: "sam@example.com", passwordHash: oldHash });

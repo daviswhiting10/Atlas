@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { PlanOverview } from "@/lib/plan/overview";
+// Imported here (the mocks below are hoisted above it), so loading the components counts against collection, not a test's timeout.
+import { BodyWeightSection } from "@/components/athlete/BodyWeightSection";
+import { TodayScreen } from "@/components/athlete/TodayScreen";
+import { WeekNotesList } from "@/components/plan/WeekNoteCard";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {}, push() {} }), usePathname: () => "/today" }));
 // TodayScreen's empty states import server actions; nothing here signs in or reads a database.
@@ -18,25 +22,21 @@ const athlete = { firstName: "Alex", isDemo: false, isGuest: false, isCoach: fal
 
 describe("the current week's note on Today, for real plans", () => {
   it("shows the note for the plan's current week, and not the others", async () => {
-    const { TodayScreen } = await import("@/components/athlete/TodayScreen");
     const html = renderToStaticMarkup(h(TodayScreen, { athlete, goal: null, plan: plan([{ week: 20, title: "Deload week next", text: "Same weights, half the sets.", by: "Coach Jess" }, { week: 22, text: "Bench back to 185." }]) }));
     expect(html).toContain("Week 20 note · Coach Jess");
     expect(html).toContain("Deload week next");
     expect(html).not.toContain("Bench back to 185.");
   });
   it("no note for this week: nothing renders", async () => {
-    const { TodayScreen } = await import("@/components/athlete/TodayScreen");
     expect(renderToStaticMarkup(h(TodayScreen, { athlete, goal: null, plan: plan([{ week: 22, text: "later" }]) }))).not.toContain("Week 22 note");
     expect(renderToStaticMarkup(h(TodayScreen, { athlete, goal: null, plan: plan([]) }))).not.toContain("Week 20 note");
   });
   it("links stay inside the base (the demo passes /demo)", async () => {
-    const { TodayScreen } = await import("@/components/athlete/TodayScreen");
     const html = renderToStaticMarkup(h(TodayScreen, { athlete, goal: null, plan: plan([]), base: "/demo" }));
     expect(html).toContain('href="/demo/workouts/w1"');
     expect(html).not.toMatch(/href="\/workouts/);
   });
   it("Plan: the current week's note, then the weeks to come", async () => {
-    const { WeekNotesList } = await import("@/components/plan/WeekNoteCard");
     const html = renderToStaticMarkup(h(WeekNotesList, { currentWeek: 20, notes: [{ week: 20, text: "Now" }, { week: 21, text: "Next" }, { week: 19, text: "Past" }] }));
     expect(html).toContain("Week 20 note");
     expect(html).toContain("Coming weeks");
@@ -48,7 +48,6 @@ describe("the current week's note on Today, for real plans", () => {
 
 describe("Progress: body weight", () => {
   it("draws the section from plain points; nothing with none", async () => {
-    const { BodyWeightSection } = await import("@/components/athlete/BodyWeightSection");
     const html = renderToStaticMarkup(h(BodyWeightSection, { points: [{ day: "2026-06-01", lb: 188 }, { day: "2026-11-20", lb: 180 }] }));
     expect(html).toContain("Body weight");
     expect(html).toContain("180");

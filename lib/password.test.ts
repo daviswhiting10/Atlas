@@ -1,6 +1,10 @@
 import { scryptSync, randomBytes } from "crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Email, Password, hashPassword, needsRehash, rateLimiter, verifyAgainstDecoy, verifyPassword } from "./password";
+
+// scrypt at 1/128 of the named cost (see lib/auth/test-scrypt.ts), except in the one test at production cost below.
+const cost = vi.hoisted(() => ({ real: false }));
+vi.mock("crypto", async (real) => (await import("@/lib/auth/test-scrypt")).cheapScrypt(await real(), () => cost.real));
 
 /** A hash in the stored format, made with chosen (weaker) settings, as older accounts have. */
 function legacyHash(password: string, N: number, r = 8, p = 1) {
@@ -53,6 +57,22 @@ describe("passwords", () => {
   it("checks against the decoy without throwing (unknown emails take the same time)", async () => {
     await expect(verifyAgainstDecoy("anything")).resolves.toBeUndefined();
   });
+});
+
+describe("at production cost (N=2^17, r=8, p=1: 128 MB a hash)", () => {
+  // Three real hashes: about 0.2 s each on an idle Mac, 2.2 s each measured with 36 running at once
+  // (memory bandwidth). The 20 s budget is for that work under load, in this one test only.
+  it("hashes, verifies the right password and rejects a wrong one", async () => {
+    cost.real = true;
+    try {
+      const hash = await hashPassword("correct horse battery");
+      expect(hash.startsWith("scrypt$131072$8$1$")).toBe(true);
+      expect(await verifyPassword("correct horse battery", hash)).toBe(true);
+      expect(await verifyPassword("correct horse batter", hash)).toBe(false);
+    } finally {
+      cost.real = false;
+    }
+  }, 20_000);
 });
 
 describe("needsRehash", () => {
