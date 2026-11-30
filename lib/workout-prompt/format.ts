@@ -1,5 +1,6 @@
 /** How the confirmation sheet writes an exercise and a workout's length. Pure: no I/O. */
-import type { ParsedExercise, ParsedSet, ParsedWorkout } from "./types";
+import { fromMetres } from "@/lib/cardio";
+import type { ParsedCardio, ParsedExercise, ParsedSet, ParsedWorkout } from "./types";
 
 const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 const reps = (s: ParsedSet, secs: boolean) => (s.reps == null ? "?" : secs ? `${num(s.reps)} sec` : num(s.reps));
@@ -23,13 +24,24 @@ export function setsLabel(e: ParsedExercise): string {
   return sets.map((s) => one(s, secs)).join(", ");
 }
 
-/** "5 exercises · ~45 min", "3 rounds · 4 exercises · ~25 min", "Cardio · 30 min" (the minutes only when known). */
+/** The cardio's row: "Walk · 20 min", "Run · 30 min · 2 mi" (minutes and distance only when said). */
+export function cardioLabel(c: ParsedCardio): string {
+  const mi = c.distanceM ? Math.round(fromMetres(c.distanceM, "mi") * 10) / 10 : null;
+  return [c.label, c.minutes ? `${c.minutes} min` : null, mi ? `${num(mi)} mi` : null].filter(Boolean).join(" · ");
+}
+
+/**
+ * "5 exercises · ~45 min", "3 rounds · 4 exercises · ~25 min", "Run · 30 min · 2 mi", and with cardio beside the lifts
+ * "Walk + 1 exercise · ~25 min" (the minutes only when known).
+ */
 export function summaryLine(w: ParsedWorkout): string {
-  // What they said wins, as it is; an estimate has a ~.
-  const said = w.durationMin != null && w.durationMin > 0;
+  const n = w.exercises.length;
+  const mixed = w.cardio != null && n > 0;
+  // What they said wins, as it is; an estimate has a ~. Mixed, durationMin is the cardio's alone: the length is estMinutes.
+  const said = !mixed && w.durationMin != null && w.durationMin > 0;
   const mins = said ? w.durationMin : w.estMinutes;
   const approx = mins != null && mins > 0 ? `${said ? "" : "~"}${Math.round(mins)} min` : null;
-  if (w.type === "cardio") return ["Cardio", approx].filter(Boolean).join(" · ");
-  const n = w.exercises.length;
-  return [w.type === "circuit" && w.rounds ? `${w.rounds} ${w.rounds === 1 ? "round" : "rounds"}` : null, `${n} ${n === 1 ? "exercise" : "exercises"}`, approx].filter(Boolean).join(" · ");
+  if (w.type === "cardio") return w.cardio ? cardioLabel({ ...w.cardio, minutes: w.cardio.minutes ?? w.durationMin }) : ["Cardio", approx].filter(Boolean).join(" · ");
+  const lifts = `${n} ${n === 1 ? "exercise" : "exercises"}`;
+  return [w.type === "circuit" && w.rounds ? `${w.rounds} ${w.rounds === 1 ? "round" : "rounds"}` : null, mixed ? `${w.cardio!.label} + ${lifts}` : lifts, approx].filter(Boolean).join(" · ");
 }

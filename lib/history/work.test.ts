@@ -9,6 +9,9 @@ describe("work units: sets + cardio min ÷ 3 + walk min ÷ 10 + mobility min ÷ 
   it("strength is one unit a set", () => {
     expect(workOf(ses({ durationMin: 60, sets: Array.from({ length: 22 }, () => set()) }))).toMatchObject({ sets: 22, units: 22 });
   });
+  it("a walk on a session of lifts counts both: the walk's minutes and the sets", () => {
+    expect(workOf(ses({ activity: "WALK", durationMin: 20, sets: [set()] }))).toMatchObject({ sets: 1, walkMin: 20, units: 3 });
+  });
   it("a quick-logged run is its minutes ÷ 3, a walk its minutes ÷ 10", () => {
     expect(workOf(ses({ activity: "RUN", durationMin: 45 }))).toMatchObject({ runMin: 45, units: 15 });
     expect(workOf(ses({ activity: "OTHER", durationMin: 30 }))).toMatchObject({ runMin: 30, units: 10 });

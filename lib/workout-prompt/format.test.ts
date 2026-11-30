@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { setsLabel, summaryLine } from "./format";
+import { cardioLabel, setsLabel, summaryLine } from "./format";
 import type { ParsedExercise, ParsedWorkout } from "./types";
 
 const ex = (sets: ParsedExercise["sets"], unit: "reps" | "secs" = "reps"): ParsedExercise => ({ exerciseId: null, name: "x", asWritten: "x", unit, sets });
@@ -28,5 +28,14 @@ describe("the confirmation sheet's wording", () => {
     expect(summaryLine(wo({ type: "cardio", durationMin: 30, estMinutes: 30 }))).toBe("Cardio · 30 min");
     expect(summaryLine(wo({ exercises: [one], durationMin: 50, estMinutes: 40 }))).toBe("1 exercise · 50 min");
     expect(summaryLine(wo({ type: "cardio", estMinutes: 20 }))).toBe("Cardio · ~20 min");
+  });
+  it("cardio: its row, and the summary with lifts beside it", () => {
+    const walk = { activity: "WALK" as const, label: "Walk", minutes: 20, distanceM: null };
+    expect(cardioLabel(walk)).toBe("Walk · 20 min");
+    expect(cardioLabel({ activity: "RUN", label: "Run", minutes: 30, distanceM: 3219 })).toBe("Run · 30 min · 2 mi");
+    expect(cardioLabel({ ...walk, minutes: null })).toBe("Walk");
+    const one = ex([{ weight: 185, reps: 8 }]);
+    expect(summaryLine(wo({ exercises: [one], cardio: walk, durationMin: 20, estMinutes: 23 }))).toBe("Walk + 1 exercise · ~23 min");
+    expect(summaryLine(wo({ type: "cardio", durationMin: 30, cardio: { activity: "RUN", label: "Run", minutes: 30, distanceM: 3219 } }))).toBe("Run · 30 min · 2 mi");
   });
 });
