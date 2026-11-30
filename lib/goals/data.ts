@@ -38,7 +38,7 @@ export type GoalRow = {
   rules: GoalRules;
 };
 
-export type GoalSession = { id: string; date: Date; day: string; title: string | null; durationMin: number | null; sets: number };
+export type GoalSession = { id: string; date: Date; day: string; title: string | null; durationMin: number | null; /** The whole length when durationMin is only the cardio beside lifts (lib/sessions/length). */ totalMin: number | null; sets: number };
 
 export type LoadedGoal = {
   goal: GoalRow;
@@ -65,9 +65,9 @@ async function finishedSessions(clientId: string, startDay: string, endedAt: Dat
     where: { clientId, completedAt: { not: null }, date: { gte: from, ...(to ? { lte: to } : {}) } },
     // Workouts logged in one tap share a day (and a time of noon), so the order they were logged in breaks the tie: the card's rows must not swap places.
     orderBy: [{ date: "asc" }, { createdAt: "asc" }],
-    select: { id: true, date: true, title: true, durationMin: true, _count: { select: { sets: true } } },
+    select: { id: true, date: true, title: true, durationMin: true, totalMin: true, _count: { select: { sets: true } } },
   });
-  return rows.map((s) => ({ id: s.id, date: s.date, day: "", title: s.title, durationMin: s.durationMin, sets: s._count.sets }));
+  return rows.map((s) => ({ id: s.id, date: s.date, day: "", title: s.title, durationMin: s.durationMin, totalMin: s.totalMin, sets: s._count.sets }));
 }
 
 /** A goal with its result, closing and sealing it first if its time has come. */

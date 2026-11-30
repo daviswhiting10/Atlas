@@ -376,3 +376,27 @@ describe("a miss fails it (missFails, 75 Hard from 2026-11-24)", () => {
     });
   });
 });
+
+describe("a minimum session length counts the whole session", () => {
+  const minRule = (minMinutes: number) => ({ ...small(), rules: GoalRules.parse({ ...oneWorkout(), rules: [{ key: "w", label: "Workout", kind: "sessions", per: "day", min: 1, where: { minMinutes } }] }) });
+  const state = (minMinutes: number, s: SessionInput) => evaluateGoal(minRule(minMinutes), [s], [], noon(D1)).periods[0].rules.w;
+  // 45 minutes: a 20-minute walk, then lifts. durationMin is the walk's; totalMin the whole.
+  const mixed = { ...session(D1, 20), totalMin: 45 };
+
+  it("a 45-minute mixed session with a 20-minute walk meets a 45-minute minimum and not a 60-minute one", () => {
+    expect(state(45, mixed)).toBe("met");
+    expect(state(60, mixed)).toBe("open");
+    // Once the day has closed (two days on: yesterday stays open under reset), it is a miss.
+    expect(evaluateGoal(minRule(60), [mixed], [], noon("2026-01-03")).periods[0].rules.w).toBe("missed");
+  });
+  it("with no whole length kept, the session's durationMin is judged exactly as before", () => {
+    expect(state(45, { ...session(D1, 20), totalMin: null })).toBe("open");
+    expect(state(20, { ...session(D1, 20), totalMin: null })).toBe("met");
+    expect(state(45, session(D1, 50))).toBe("met");
+    expect(state(45, { ...session(D1, null), totalMin: null })).toBe("needs_duration");
+  });
+  it("pure cardio and pure lifts: unchanged (their durationMin is their whole length)", () => {
+    expect(state(30, session(D1, 30))).toBe("met");
+    expect(state(31, session(D1, 30))).toBe("open");
+  });
+});

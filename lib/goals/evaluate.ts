@@ -25,11 +25,13 @@
 import { localDay } from "@/lib/athlete/sessions";
 import { addDays, daysBetween } from "./days";
 import { ruleActiveOn, type GoalRules, type Rule } from "./rules";
+import { sessionMinutes } from "@/lib/sessions/length";
 
 /** The facts about a goal that judging needs. */
 export type GoalInput = { startDay: string; timeZone: string; rules: GoalRules };
 /** A FINISHED session (the caller only passes sessions with completedAt set). */
-export type SessionInput = { id: string; date: Date; durationMin: number | null };
+/** A session's length against a goal's minimum is its whole length: totalMin when kept (a walk beside lifts), else durationMin. */
+export type SessionInput = { id: string; date: Date; durationMin: number | null; totalMin?: number | null };
 /** A tick (workoutLogId null) or a tag on a session (workoutLogId set, ruleKey = the mark). */
 export type CheckInInput = { ruleKey: string; day: string; workoutLogId: string | null; excuse: boolean };
 
@@ -118,8 +120,8 @@ export function evaluateGoal(goal: GoalInput, sessions: SessionInput[], checkIns
     }
     const min = rule.where.minMinutes;
     const tagged = (byDay.get(day) ?? []).filter((s) => !rule.where.mark || marks.get(s.id)?.has(rule.where.mark));
-    const counted = tagged.filter((s) => (min == null ? true : s.durationMin != null && s.durationMin >= min));
-    const unknown = min == null ? [] : tagged.filter((s) => s.durationMin == null);
+    const counted = tagged.filter((s) => (min == null ? true : (sessionMinutes(s) ?? -1) >= min));
+    const unknown = min == null ? [] : tagged.filter((s) => sessionMinutes(s) == null);
     const base = { have: counted.length, need: rule.min, sessionIds: counted.map((s) => s.id) };
     if (counted.length >= rule.min || excusedKeys.has(`${rule.key}|${day}`)) return { state: "met", ...base };
     if (isClosed) return { state: "missed", ...base };

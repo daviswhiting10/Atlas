@@ -8,6 +8,7 @@ import { ruleActiveOn } from "./rules";
 import { DEFAULT_DIET, DIET_KEY } from "./templates";
 import type { LoadedGoal } from "./data";
 import type { RuleState } from "./evaluate";
+import { sessionMinutes } from "@/lib/sessions/length";
 
 export type StripCell = "carried" | "met" | "partial" | "rest" | "excused" | "open" | "future";
 
@@ -91,14 +92,14 @@ export function todayView(l: LoadedGoal, now = new Date()): TodayView {
     earlierBest: earlier.length ? Math.max(...earlier.map((a) => a.days)) : null,
     rules: result.today.map((t) => ({ key: t.ruleKey, label: t.label, kind: t.kind, state: t.state, have: t.have, need: t.need, mark: (ruleOf(t.ruleKey) as { where?: { mark?: string } } | undefined)?.where?.mark ?? null, minMinutes: (ruleOf(t.ruleKey) as { where?: { minMinutes?: number } } | undefined)?.where?.minMinutes ?? null, detail: detailOf({ key: t.ruleKey, kind: t.kind, detail: (ruleOf(t.ruleKey) as { detail?: string } | undefined)?.detail }) })),
     workout: primary ? { ruleKey: primary.key, need: primary.min, defaultMinutes: primary.where.minMinutes ?? 45, mark: marks[0] ?? null } : null,
-    sessions: l.sessions.filter((s) => s.day === today).map((s) => ({ id: s.id, title: title(s), minutes: s.durationMin, tags: tags.get(s.id) ?? [], sets: s.sets })),
+    sessions: l.sessions.filter((s) => s.day === today).map((s) => ({ id: s.id, title: title(s), minutes: sessionMinutes(s), tags: tags.get(s.id) ?? [], sets: s.sets })),
     marks,
     needsDuration: l.sessions.filter((s) => result.needsDuration.includes(s.id)).map((s) => ({ id: s.id, title: title(s) })),
     behind: behindItems.length
       ? {
           day: yesterdayDay,
           items: behindItems,
-          workout: primary ? { sessions: l.sessions.filter((s) => s.day === yesterdayDay).map((s) => ({ id: s.id, title: title(s), minutes: s.durationMin, tags: tags.get(s.id) ?? [], sets: s.sets })) } : null,
+          workout: primary ? { sessions: l.sessions.filter((s) => s.day === yesterdayDay).map((s) => ({ id: s.id, title: title(s), minutes: sessionMinutes(s), tags: tags.get(s.id) ?? [], sets: s.sets })) } : null,
         }
       : null,
     cells,

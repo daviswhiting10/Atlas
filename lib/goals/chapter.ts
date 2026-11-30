@@ -17,6 +17,7 @@ import { localDay } from "@/lib/athlete/sessions";
 import { daysBetween } from "./days";
 import { evaluateGoal, type CheckInInput, type DayResult, type GoalInput } from "./evaluate";
 import type { GoalCategory } from "./templates";
+import { sessionMinutes } from "@/lib/sessions/length";
 
 /** "carried" is a day from before Atlas (an addition to the doc's five states). */
 export type ChapterCell = "met" | "partial" | "rest" | "excused" | "paused" | "carried";
@@ -46,7 +47,7 @@ export type Chapter = {
 };
 
 export type ChapterGoal = GoalInput & { name: string; category: GoalCategory; endedAt: Date };
-export type ChapterSession = { id: string; date: Date; durationMin: number | null; sets: number };
+export type ChapterSession = { id: string; date: Date; durationMin: number | null; totalMin?: number | null; sets: number };
 
 const ORDINALS = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 
@@ -70,7 +71,7 @@ export function freezeChapter(goal: ChapterGoal, sessions: ChapterSession[], che
     const d = localDay(s.date, goal.timeZone);
     return d >= startDay && d <= endDay;
   });
-  const withDuration = inRange.filter((s) => s.durationMin != null);
+  const withDuration = inRange.filter((s) => sessionMinutes(s) != null);
   const best = result.attempts.reduce((b, a) => (a.days > b.days ? a : b), result.attempts[0] ?? { fromDay: startDay, toDay: startDay, days: 0, current: false });
 
   const carried = result.periods.filter((p) => p.carried);
@@ -93,7 +94,7 @@ export function freezeChapter(goal: ChapterGoal, sessions: ChapterSession[], che
     numbers: {
       sessions: inRange.length,
       sets: inRange.reduce((n, s) => n + s.sets, 0),
-      minutes: inRange.length > 0 && withDuration.length * 2 >= inRange.length ? withDuration.reduce((n, s) => n + (s.durationMin ?? 0), 0) : null,
+      minutes: inRange.length > 0 && withDuration.length * 2 >= inRange.length ? withDuration.reduce((n, s) => n + (sessionMinutes(s) ?? 0), 0) : null,
       activeDays: new Set(inRange.map((s) => localDay(s.date, goal.timeZone))).size,
       bestRun: { days: best.days, from: best.fromDay, to: best.toDay ?? best.fromDay },
     },

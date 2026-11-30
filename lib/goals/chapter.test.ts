@@ -107,3 +107,11 @@ describe("freezeChapter", () => {
   });
 });
 
+
+describe("a chapter's minutes", () => {
+  it("count a mixed session's whole length when it was kept, else durationMin", () => {
+    const d = ["2026-01-01", "2026-01-02", "2026-01-03"];
+    const c = freezeChapter(goal(3, "2026-01-03"), [{ ...sess(d[0], 20), totalMin: 45 }, sess(d[1]), { ...sess(d[2], 30), totalMin: null }], d.map(water), SEALED);
+    expect(c.numbers.minutes).toBe(45 + 40 + 30);
+  });
+});

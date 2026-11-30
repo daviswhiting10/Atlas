@@ -15,7 +15,7 @@ function loaded(rules: GoalRules, startDay: string, sessions: GoalSession[] = []
 }
 
 /** A finished one-tap workout (no sets) at noon UTC on `day`. */
-const workout = (id: string, day: string, minutes: number | null): GoalSession => ({ id, date: new Date(day + "T12:00:00Z"), day, title: null, durationMin: minutes, sets: 0 });
+const workout = (id: string, day: string, minutes: number | null): GoalSession => ({ id, date: new Date(day + "T12:00:00Z"), day, title: null, durationMin: minutes, totalMin: null, sets: 0 });
 
 const withRules = (change: (r: GoalRules["rules"][number]) => GoalRules["rules"][number], extra: Record<string, unknown> = {}) =>
   GoalRules.parse({ ...SEVENTY_FIVE_HARD.rules, ...extra, rules: SEVENTY_FIVE_HARD.rules.rules.map(change) });
