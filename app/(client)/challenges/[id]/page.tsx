@@ -50,7 +50,7 @@ export default async function ChallengePage({ params }: { params: { id: string }
           )}
           {loaded.chapter && (
             <Link href={`/goals/${goal.id}`} className="press mt-5 flex min-h-[56px] items-center justify-between gap-3 border-y border-line text-[17px] font-semibold text-ink">
-              Read the chapter <ArrowRight className="h-4 w-4 text-ink-soft" />
+              Read the program <ArrowRight className="h-4 w-4 text-ink-soft" />
             </Link>
           )}
         </section>
@@ -64,7 +64,7 @@ export default async function ChallengePage({ params }: { params: { id: string }
           </p>
           {loaded.chapter && (
             <Link href={`/goals/${goal.id}`} className="press mt-5 flex min-h-[56px] items-center justify-between gap-3 border-y border-line text-[17px] font-semibold text-ink">
-              Read the chapter <ArrowRight className="h-4 w-4 text-ink-soft" />
+              Read the program <ArrowRight className="h-4 w-4 text-ink-soft" />
             </Link>
           )}
         </section>
