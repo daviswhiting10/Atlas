@@ -7,10 +7,11 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { logCardio } from "@/lib/actions/athlete";
 import { cn } from "@/lib/utils";
 
-/** What can be logged. A swim is "other" cardio that is named Swim. */
+/** What can be logged. A swim or a bike ride is "other" cardio that is named Swim or Bike. */
 export const QUICK_TYPES = [
   { id: "WALK", activity: "WALK", label: "Walk" },
   { id: "RUN", activity: "RUN", label: "Run" },
+  { id: "BIKE", activity: "OTHER", label: "Bike" },
   { id: "SWIM", activity: "OTHER", label: "Swim" },
   { id: "OTHER", activity: "OTHER", label: "Cardio" },
 ] as const;
@@ -34,7 +35,7 @@ export function QuickCardioSheet({ open, onClose, initial }: { open: boolean; on
   useEffect(() => {
     try {
       const k = window.localStorage.getItem(KEY);
-      if (!initial && (k === "WALK" || k === "RUN" || k === "SWIM" || k === "OTHER")) setKind(k);
+      if (!initial && (k === "WALK" || k === "RUN" || k === "BIKE" || k === "SWIM" || k === "OTHER")) setKind(k);
     } catch {
       // Private mode: the type just starts as Cardio.
     }
@@ -52,7 +53,7 @@ export function QuickCardioSheet({ open, onClose, initial }: { open: boolean; on
 
   const save = () =>
     start(async () => {
-      const r = await logCardio({ activity: chosen.activity, ...(kind === "SWIM" ? { label: "Swim" } : {}), minutes: m, distance: distance.trim() === "" ? null : Number(distance), unit: "mi" }).catch(() => ({ ok: false as const, error: "Couldn't save that." }));
+      const r = await logCardio({ activity: chosen.activity, ...(kind === "SWIM" || kind === "BIKE" ? { label: chosen.label } : {}), minutes: m, distance: distance.trim() === "" ? null : Number(distance), unit: "mi" }).catch(() => ({ ok: false as const, error: "Couldn't save that." }));
       if (!r.ok) {
         toast.error(r.error);
         return;
@@ -85,7 +86,7 @@ export function QuickCardioSheet({ open, onClose, initial }: { open: boolean; on
         </div>
         <DialogDescription className="sr-only">Pick cardio or walk, the minutes, and optionally how far. It counts today.</DialogDescription>
 
-        <div role="group" aria-label="Type" className="mt-2 grid grid-cols-4 rounded-2xl bg-ink/[0.06] p-1">
+        <div role="group" aria-label="Type" className="mt-2 grid grid-cols-5 rounded-2xl bg-ink/[0.06] p-1">
           {TYPES.map((t) => (
             <button key={t.id} type="button" aria-pressed={kind === t.id} onClick={() => setKind(t.id)} className={cn("press h-12 rounded-xl text-[15px] font-semibold", kind === t.id ? "bg-dusk-selected text-dusk-selected-text" : "text-ink-soft")}>
               {t.label}
