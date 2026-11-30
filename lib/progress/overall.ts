@@ -3,25 +3,24 @@
  * across every lift at once.
  *
  * Each lift is measured against its own first session: estimated 1-rep max
- * for weighted lifts, best reps for bodyweight work. Week by week, each lift
+ * for weighted lifts, best reps for bodyweight work. Session day by session day, each lift
  * contributes its latest value so far as a % change from its start, and the
- * line is the average across lifts. Lighter weeks are left out, and a lift
+ * line is the average across lifts. Lighter sessions are left out, and a lift
  * needs two sessions before it says anything about progress.
  *
  * Pure: no I/O.
  */
 
 import type { SessionPoint } from "@/lib/plan/overload";
-import { mondayOf } from "@/lib/athlete/sessions";
 
-export type OverallPoint = { week: string; pct: number; lifts: number };
+export type OverallPoint = { day: string; pct: number; lifts: number };
 export type Overall = {
   points: OverallPoint[];
-  /** % change across lifts at the latest week; null without enough data. */
+  /** % change across lifts at the latest day; null without enough data. */
   change: number | null;
-  /** Lifts counted in the latest week. */
+  /** Lifts counted in the latest day. */
   lifts: number;
-  /** First week of the line (yyyy-mm-dd, a Monday). */
+  /** First day of the line (yyyy-mm-dd). */
   since: string | null;
 };
 
@@ -31,36 +30,36 @@ export function overallProgress(lifts: Lift[]): Overall {
   const tracks = lifts.flatMap((l) => {
     const pts = l.series
       .filter((p) => !p.deload)
-      .map((p) => ({ week: mondayOf(p.date), value: l.loaded ? p.e1rm : p.reps }))
-      .filter((p): p is { week: string; value: number } => p.value != null && p.value > 0)
-      .sort((a, b) => a.week.localeCompare(b.week));
+      .map((p) => ({ day: p.date, value: l.loaded ? p.e1rm : p.reps }))
+      .filter((p): p is { day: string; value: number } => p.value != null && p.value > 0)
+      .sort((a, b) => a.day.localeCompare(b.day));
     if (pts.length < 2) return [];
-    // The last value in each week stands for that week.
-    const byWeek = new Map<string, number>();
-    for (const p of pts) byWeek.set(p.week, p.value);
-    return [{ start: pts[0].week, base: pts[0].value, byWeek }];
+    // The last value on each day stands for that day.
+    const byDay = new Map<string, number>();
+    for (const p of pts) byDay.set(p.day, p.value);
+    return [{ start: pts[0].day, base: pts[0].value, byDay }];
   });
   if (tracks.length === 0) return { points: [], change: null, lifts: 0, since: null };
 
-  const weeks = Array.from(new Set(tracks.flatMap((t) => Array.from(t.byWeek.keys())))).sort();
+  const days = Array.from(new Set(tracks.flatMap((t) => Array.from(t.byDay.keys())))).sort();
   const latest = tracks.map(() => null as number | null);
   const points: OverallPoint[] = [];
-  for (const week of weeks) {
+  for (const day of days) {
     let sum = 0;
     let n = 0;
     tracks.forEach((t, i) => {
-      const v = t.byWeek.get(week);
+      const v = t.byDay.get(day);
       if (v != null) latest[i] = v;
-      if (latest[i] != null && t.start <= week) {
+      if (latest[i] != null && t.start <= day) {
         sum += (latest[i] as number) / t.base - 1;
         n += 1;
       }
     });
-    if (n > 0) points.push({ week, pct: Math.round((sum / n) * 1000) / 10, lifts: n });
+    if (n > 0) points.push({ day, pct: Math.round((sum / n) * 1000) / 10, lifts: n });
   }
 
   const last = points[points.length - 1];
-  return { points, change: last ? last.pct : null, lifts: last?.lifts ?? 0, since: points[0]?.week ?? null };
+  return { points, change: last ? last.pct : null, lifts: last?.lifts ?? 0, since: points[0]?.day ?? null };
 }
 
 /**

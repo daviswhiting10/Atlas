@@ -45,6 +45,9 @@ export const QuickSessionInput = z
       .max(QUICK_LIMITS.duration)
       .nullable()
       .optional(),
+    /** Cardio done in this session (a walk beside the lifts, or the whole of it): its kind and, if said, how far in metres. Left out: unchanged on an edit. */
+    activity: z.enum(["RUN", "WALK", "OTHER"]).nullable().optional(),
+    distanceM: z.number().finite().min(0).max(1_000_000).nullable().optional(),
     exercises: z
       .array(
         z.object({
@@ -103,6 +106,8 @@ export function cleanSession(input: QuickSessionInput) {
     title: input.title?.trim() || null,
     notes: input.notes?.trim() || null,
     durationMin: input.durationMin ?? null,
+    // Only when sent: an edit that doesn't send them keeps what the session has.
+    ...(input.activity !== undefined && { activity: input.activity, distanceM: input.activity && input.distanceM ? Math.round(input.distanceM) : null }),
   };
 }
 

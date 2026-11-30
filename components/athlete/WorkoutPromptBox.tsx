@@ -6,7 +6,7 @@ import { ArrowUp, Loader2, Mic, Square } from "lucide-react";
 import { SheetLock } from "@/components/ui/sheet-lock";
 import { useEscape } from "@/hooks/use-escape";
 import { useSpeechRecognition } from "@/hooks/use-speech-recognition";
-import { setsLabel, summaryLine } from "@/lib/workout-prompt/format";
+import { cardioLabel, setsLabel, summaryLine } from "@/lib/workout-prompt/format";
 import type { ParseResult, ParsedWorkout } from "@/lib/workout-prompt/types";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
  *   types (lib/workout-prompt/types): the contract with the route (ParsedWorkout, ParsedExercise, ParsedSet, ParseResult)
  *   handoff (lib/workout-prompt/handoff): saveForEdit(workout) / takeForEdit(): the workout goes to /workouts/new?from=prompt
  *     through sessionStorage, and QuickLog (components/sessions/QuickLog.tsx) opens with it pre-loaded (once).
- *   wording (lib/workout-prompt/format): setsLabel(exercise), summaryLine(workout)
+ *   wording (lib/workout-prompt/format): setsLabel(exercise), cardioLabel(cardio), summaryLine(workout)
  *   hook (hooks/use-speech-recognition): useSpeechRecognition(onText) -> { supported, listening, error, toggle, stop }
  *
  * PROPS  <WorkoutPromptBox>
@@ -212,6 +212,13 @@ export function WorkoutConfirmSheet({
         <p className="tnum mt-1 text-[14px] text-ink-mute">{summaryLine(workout)}</p>
         {workout.exercises.length > 0 && (
         <ul className="mt-3 min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain border-y border-line" aria-label="Exercises">
+          {/* Cardio beside the lifts: one row on top, the same session ("Walk · 20 min"). */}
+          {workout.cardio && (
+            <li className="flex items-baseline justify-between gap-4 py-2.5 text-[15px]">
+              <span className="min-w-0 font-semibold text-ink">{workout.cardio.label}</span>
+              <span className="tnum shrink-0 text-ink-soft">{cardioLabel({ ...workout.cardio, label: "" })}</span>
+            </li>
+          )}
           {workout.exercises.map((e, i) => (
             <li key={`${e.name}-${i}`} className="flex items-baseline justify-between gap-4 py-2.5 text-[15px]">
               <span className="min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">{e.name}</span>
