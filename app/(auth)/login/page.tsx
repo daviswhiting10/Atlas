@@ -8,6 +8,7 @@ import { Logo } from "@/components/athlete/Logo";
 import { GoogleButton, signInWithPassword } from "@/components/athlete/account";
 import { safeReturnPath } from "@/lib/oauth/policy";
 import { useEscape } from "@/hooks/use-escape";
+import { SheetLock } from "@/components/ui/sheet-lock";
 
 // Three text sizes (40 serif headline, 16, 14) and two weights (400, 600). Fields and buttons are one radius step down from
 // the old 16px. The outline is cream at 40%: 3.1:1 against the field and 3.8:1 against the page (the old white was far past it).
@@ -158,6 +159,7 @@ export default function LoginPage() {
 
       {trouble && (
         <div className="fade-in fixed inset-0 z-50 flex items-end justify-center bg-night/50 backdrop-blur-sm sm:items-center" onClick={() => setTrouble(false)}>
+          <SheetLock />
           <div
             role="dialog"
             aria-modal="true"
