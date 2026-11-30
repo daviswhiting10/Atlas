@@ -46,6 +46,13 @@ describe("cardio beside lifts, or alone", () => {
     const r = shapeWorkout({ type: "strength", title: "Walk and bench", durationMin: null, estMinutes: 23, rounds: null, exercises: [bench], cardio: { activity: "walk", label: "Walk", minutes: 20, distance: null, distanceUnit: "mi" } });
     expect(r.ok && r.workout).toMatchObject({ type: "strength", durationMin: 20, estMinutes: 23, cardio: { activity: "WALK", label: "Walk", minutes: 20, distanceM: null } });
     expect(r.ok && r.workout.exercises.map((e) => e.asWritten)).toEqual(["bench"]);
+    // An estimate of the walk's minutes alone is raised to the walk plus the set; a length said for it all wins.
+    const low = shapeWorkout({ type: "strength", title: "Walk and bench", estMinutes: 20, exercises: [bench], cardio: { activity: "walk", minutes: 20 } });
+    expect(low.ok && low.workout.estMinutes).toBe(23);
+    const walkSaid = shapeWorkout({ type: "strength", title: "Walk and bench", durationMin: 20, estMinutes: 20, exercises: [bench], cardio: { activity: "walk", minutes: 20 } });
+    expect(walkSaid.ok && [walkSaid.workout.durationMin, walkSaid.workout.estMinutes]).toEqual([20, 23]);
+    const said = shapeWorkout({ type: "circuit", title: "Walk and circuit", durationMin: 45, estMinutes: 30, rounds: 2, exercises: [bench], cardio: { activity: "walk", minutes: 20 } });
+    expect(said.ok && [said.workout.durationMin, said.workout.estMinutes]).toEqual([20, 45]);
   });
   it("a reply of type cardio with lifts is still the lifts' type", () => {
     const r = shapeWorkout({ type: "cardio", title: "Run and bench", exercises: [bench], cardio: { activity: "run", minutes: 30 } });

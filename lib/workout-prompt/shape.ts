@@ -108,14 +108,22 @@ export function shapeWorkout(raw: unknown): { ok: true; workout: Omit<ParsedWork
       type,
       title: w.title,
       durationMin,
-      // What was said wins; mixed, that is the whole workout's length (durationMin is only the cardio's).
-      estMinutes: cardio && lifts ? (said ?? est ?? durationMin) : (durationMin ?? est),
+      // What was said wins. Mixed, that is a length for it all (durationMin is only the cardio's); the AI often gives the
+      // walk's own minutes there, so the estimate is at least the cardio plus about 2.5 minutes a set.
+      estMinutes: cardio && lifts ? mixedMinutes(said, est, cardio.minutes, exercises) : (durationMin ?? est),
       rounds: type === "circuit" ? whole(w.rounds, 100) : null,
       exercises,
       cardio,
       missingReps: exercises.some((e) => e.sets.some((s) => s.reps == null)),
     },
   };
+}
+
+/** A mixed workout's whole length: one said that is longer than the cardio alone, else the estimate, raised to the cardio plus the sets. */
+function mixedMinutes(said: number | null, est: number | null, cardio: number | null, exercises: Array<{ sets: unknown[] }>): number | null {
+  if (said != null && said > (cardio ?? 0)) return said;
+  const sets = exercises.reduce((n, e) => n + e.sets.length, 0);
+  return Math.max(est ?? 0, (cardio ?? 0) + Math.round(2.5 * sets)) || null;
 }
 
 /** The session saveQuickSession takes, from a confirmed workout: cardio keeps its minutes and its kind (beside any lifts), lifting only minutes said. */
