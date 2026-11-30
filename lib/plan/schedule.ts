@@ -5,10 +5,11 @@
  * workout's scheduled date is never rewritten and a logged session never moves.
  *
  * - Up next is the first workout still to do in plan order (skipped ones are passed over). Its plan week is the week.
- * - Up next sits on today, whatever the weekday. When a plan workout was already finished today, it sits on tomorrow.
+ * - Up next only ever moves later, never earlier. When its scheduled day has passed, it sits on today (whatever the
+ *   weekday), or on tomorrow when a plan workout was already finished today. When its scheduled day is today or later
+ *   (on schedule or ahead), it keeps it, and so does everything after it: the plan's own dates and days off.
  *   Every later workout still to do moves by the same number of days, keeping the gaps the plan itself has; none is
  *   ever drawn before up next's day. No rest day is invented.
- * - Before the first plan workout is done, nothing is pulled earlier: a plan that starts next week starts next week.
  * - A finished workout is drawn on the day it was done, in the athlete's timezone. A skipped one isn't drawn.
  * - A started, unfinished session doesn't count as done and doesn't block up next: its workout keeps its place in plan
  *   order, and the session is shown as unfinished on the day it was started.
@@ -41,7 +42,7 @@ export type PlanSchedule<T> = {
   /** The plan week of up next (the last week once the plan is finished). */
   currentWeek: number;
   totalWeeks: number;
-  /** How many days the workouts still to do are drawn after (or, when ahead, before) their scheduled day. */
+  /** How many days the workouts still to do are drawn after their scheduled day (never negative). */
   shift: number;
   /** The plan workouts finished today, in plan order. */
   doneToday: T[];
@@ -68,8 +69,7 @@ export function planSchedule<T extends ScheduledWorkout>(workouts: T[], today: s
   let floor = "";
   if (next) {
     const anchor = doneToday.length > 0 ? plus(today, 1) : today;
-    shift = between(next.date.slice(0, 10), anchor);
-    if (shift < 0 && !workouts.some((w) => w.status === "LOGGED")) shift = 0;
+    shift = Math.max(0, between(next.date.slice(0, 10), anchor));
     floor = plus(next.date.slice(0, 10), shift);
   }
 

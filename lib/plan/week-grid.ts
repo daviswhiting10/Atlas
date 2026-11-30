@@ -1,8 +1,8 @@
 /**
  * The Plan tab's week as a calendar: Monday to Sunday. Pure: no I/O.
  *
- * Where each workout is drawn is the day rule (lib/plan/schedule): up next on today (tomorrow once a plan workout is done
- * today), the workouts still to do after it with the plan's own gaps, and a done one on the day its session was really
+ * Where each workout is drawn is the day rule (lib/plan/schedule): up next on its own date, or on today when that has
+ * passed (tomorrow once a plan workout is done today), never earlier; the workouts still to do after it with the plan's own gaps, and a done one on the day its session was really
  * logged, in the athlete's timezone (as History and Progress count it). Which slot a session fills is unchanged; only
  * where it is drawn moves. A started, unfinished session also shows on the day it was started. Skipped workouts aren't drawn.
  */

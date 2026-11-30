@@ -118,12 +118,23 @@ describe("the day rule: done today, ahead, skipped, off-plan, finished", () => {
     const s2 = planSchedule(on, "2026-11-21", NY);
     expect([s2.shift, s2.dayOf.get(id(1, 2))]).toEqual([0, "2026-11-22"]);
   });
-  it("ahead of the plan: up next still sits on today, and the rest come earlier by the same days", () => {
+  it("ahead of the plan: nothing moves earlier, up next and the rest keep the plan's own dates and days off", () => {
     const l = [1, 2, 3, 4, 5].reduce((acc, d) => set(acc, id(1, d), { status: "LOGGED", sessionAt: "2026-11-23T15:00:00.000Z" }), fixture());
     const s = planSchedule(l, "2026-11-24", NY); // Day 6 is dated 11/26
-    expect([s.shift, s.dayOf.get(id(1, 6)), s.dayOf.get(id(2, 1))]).toEqual([-2, "2026-11-24", "2026-11-26"]);
+    expect([s.shift, s.dayOf.get(id(1, 6)), s.dayOf.get(id(2, 1))]).toEqual([0, "2026-11-26", "2026-11-28"]);
   });
-  it("before the first workout is done nothing is pulled earlier: a plan that starts later starts on its day", () => {
+  it("on schedule with a day off today: up next stays on tomorrow, its own date", () => {
+    const l = [1, 2, 3, 4, 5, 6].reduce((acc, d) => set(acc, id(1, d), { status: "LOGGED", sessionAt: `${DAYS[0][1][d - 1]}T15:00:00.000Z` }), fixture());
+    const s = planSchedule(l, "2026-11-27", NY); // Friday 11/27 has nothing; week 2's Day 1 is Saturday 11/28
+    expect([s.shift, s.dayOf.get(id(2, 1))]).toEqual([0, "2026-11-28"]);
+  });
+  it("done today, next dated later than tomorrow: it stays on its own date", () => {
+    const l = [1, 2, 3, 4, 5, 6].reduce((acc, d) => set(acc, id(1, d), { status: "LOGGED", sessionAt: `${DAYS[0][1][d - 1]}T15:00:00.000Z` }), fixture());
+    const s = planSchedule(l, "2026-11-26", NY); // Day 6 done today (Thu 11/26); week 2's Day 1 is Sat 11/28
+    expect(s.doneToday.map((w) => w.id)).toEqual([id(1, 6)]);
+    expect([s.shift, s.dayOf.get(id(2, 1))]).toEqual([0, "2026-11-28"]);
+  });
+  it("a plan that starts later starts on its day", () => {
     const s = planSchedule(fixture(), "2026-11-18", NY);
     expect([s.shift, s.dayOf.get(id(1, 1))]).toEqual([0, "2026-11-21"]);
   });
