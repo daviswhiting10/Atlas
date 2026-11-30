@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
 import type { Athlete } from "@/lib/athlete/data";
 import type { PlanOverview } from "@/lib/plan/overview";
 import { BLOCK_WEEKS } from "@/lib/plan/generator";
@@ -75,12 +74,6 @@ export function TodayScreen({
       </header>
 
       {!plan && athlete.selfServe && <PendingPlan />}
-
-      {athlete.isGuest && !athlete.isDemo && (
-        <Link href={`${base}/you`} className="press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-signal/30 bg-signal/5 px-3 text-[13px] font-medium text-signal">
-          Save your account to log by typing or talking <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-        </Link>
-      )}
 
       {plan && next && (
         <div className={doors ? "space-y-5" : undefined}>

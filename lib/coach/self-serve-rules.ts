@@ -46,6 +46,9 @@ export function aiCapFrom(env: Record<string, string | undefined> = process.env)
 /** Is this call over the cap? `used` counts the calls in the last 24 hours. */
 export const overAICap = (used: number, cap: number) => used >= cap;
 
+/** A /start guest (an account with no email or password) gets this many AI calls per rolling 24 hours, on top of the per-IP limit on new guests. */
+export const GUEST_AI_PER_DAY = 5;
+
 export const aiCapMessage = (cap: number) => `That's today's ${cap} AI requests. More tomorrow.`;
 
 /** Refused: the client limit. Callers show `message` as it is. */

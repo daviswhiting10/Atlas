@@ -20,7 +20,7 @@ export default async function TodayPage() {
   preloadTodayGoal(athlete.clientId);
   const [plan, goalId] = await Promise.all([planP, todayGoalId(athlete.clientId)]);
   return (
-    <TodayScreen athlete={athlete} plan={plan} log={<LogPill challengeId={goalId} />} prompt={athlete.isDemo || athlete.isGuest ? undefined : <TodayPrompt />} nutrition={nutritionEnabled() ? <Suspense fallback={null}><TodayNutrition clientId={athlete.clientId} /></Suspense> : undefined} goal={<GoalToday clientId={athlete.clientId} />}
+    <TodayScreen athlete={athlete} plan={plan} log={<LogPill challengeId={goalId} />} prompt={athlete.isDemo ? undefined : <TodayPrompt />} nutrition={nutritionEnabled() ? <Suspense fallback={null}><TodayNutrition clientId={athlete.clientId} /></Suspense> : undefined} goal={<GoalToday clientId={athlete.clientId} />}
       report={
         <Suspense fallback={null}>
           <TodayReport clientId={athlete.clientId} workspaceId={athlete.workspaceId} />

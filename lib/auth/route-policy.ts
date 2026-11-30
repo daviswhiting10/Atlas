@@ -22,7 +22,7 @@ export const ATHLETE_PATHS = ["/today", "/plan", "/workouts", "/progress", "/you
 /** The set-password step: signed in, any role. */
 /** The athlete's own plan import (reads a PDF, photos or a sheet). Its handler checks who may use it. */
 export const ATHLETE_IMPORT_PATH = "/api/athlete/plan-import";
-/** "What did you do?" on Today: the words read into a workout to confirm (an AI call, so not for guests). */
+/** "What did you do?" on Today: the words read into a workout to confirm (an AI call: a guest gets 5 a day, capped in the route). */
 export const PROMPT_LOG_PATH = "/api/sessions/from-prompt";
 export const SET_PASSWORD_PATH = "/set-password";
 /** "I coach people": the self-serve coach sign-up. Public (under /start); a signed-in visitor goes home. */
@@ -35,7 +35,7 @@ export const GUEST_EMAIL_DOMAIN = "guest.atlas.app";
  * reaches a real person (an invite email) or costs money per call (AI, uploads, outreach).
  * Everything inside their own workspace still works.
  */
-const GUEST_BLOCKED = [/^\/api\/ai(\/|$)/, /^\/api\/clients\/[^/]+\/(invite|erase|plan-from-sheet)(\/|$)/, /^\/api\/exercise-media(\/|$)/, /^\/api\/outreach(\/|$)/, /^\/api\/leads(\/|$)/, /^\/api\/mcp(\/|$)/, /^\/api\/athlete\/plan-import$/, /^\/api\/programs\/import$/, /^\/api\/sessions\/from-prompt$/];
+const GUEST_BLOCKED = [/^\/api\/ai(\/|$)/, /^\/api\/clients\/[^/]+\/(invite|erase|plan-from-sheet)(\/|$)/, /^\/api\/exercise-media(\/|$)/, /^\/api\/outreach(\/|$)/, /^\/api\/leads(\/|$)/, /^\/api\/mcp(\/|$)/, /^\/api\/athlete\/plan-import$/, /^\/api\/programs\/import$/];
 
 export type RouteUser = { role: string; needsPassword: boolean; guest?: boolean } | null;
 

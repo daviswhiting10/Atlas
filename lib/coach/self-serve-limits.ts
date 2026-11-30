@@ -12,7 +12,7 @@
 import type { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { ROSTER } from "@/lib/db/roster";
-import { AICapError, ClientLimitError, DAY_MS, SELF_SERVE, SIGNUP_MARK, aiCapFrom, overAICap, roomForClient } from "./self-serve-rules";
+import { AICapError, ClientLimitError, DAY_MS, GUEST_AI_PER_DAY, SELF_SERVE, SIGNUP_MARK, aiCapFrom, overAICap, roomForClient } from "./self-serve-rules";
 
 /** The sign-up's marker row for this workspace, or null (not self-serve: no limits). */
 export async function selfServeMark(workspaceId: string, db: Pick<typeof prisma, "auditLog"> = prisma): Promise<{ sampleClientId: string | null } | null> {
@@ -69,4 +69,13 @@ export async function assertAICap(workspaceId: string | undefined, userId: strin
     where: { workspaceId, ...(userId ? { userId } : {}), createdAt: { gte: new Date(now.getTime() - DAY_MS) } },
   });
   if (overAICap(used, cap)) throw new AICapError(cap);
+}
+
+/**
+ * Throws AICapError (the same refusal, 429) when this guest has made the day's few AI calls (rolling 24 hours, from
+ * UsageLog). Called by the one AI route guests may use: "What did you do?" (/api/sessions/from-prompt).
+ */
+export async function assertGuestAICap(userId: string, now = new Date()): Promise<void> {
+  const used = await prisma.usageLog.count({ where: { userId, createdAt: { gte: new Date(now.getTime() - DAY_MS) } } });
+  if (overAICap(used, GUEST_AI_PER_DAY)) throw new AICapError(GUEST_AI_PER_DAY);
 }

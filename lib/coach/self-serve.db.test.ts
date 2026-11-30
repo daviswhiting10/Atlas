@@ -110,6 +110,19 @@ describe.skipIf(!RUN)("self-serve coaches", () => {
     }
   });
 
+  it("caps a guest at 5 AI calls a day: the 6th is refused, and an old call no longer counts", async () => {
+    const ws = await prisma.workspace.create({ data: { name: "self-serve test: guest" }, select: { id: true } });
+    workspaces.push(ws.id);
+    const guest = await prisma.user.create({ data: { email: `${tag}-guest@self-serve-test.invalid`, role: "CLIENT", workspaceId: ws.id }, select: { id: true } });
+    const row = { feature: "test", model: "test", inputTokens: 1, outputTokens: 1, costCents: 0, workspaceId: ws.id, userId: guest.id };
+    for (let i = 0; i < 5; i++) {
+      await expect(limits.assertGuestAICap(guest.id)).resolves.toBeUndefined();
+      await prisma.usageLog.create({ data: row });
+    }
+    await expect(limits.assertGuestAICap(guest.id)).rejects.toThrow("That's today's 5 AI requests. More tomorrow.");
+    await expect(limits.assertGuestAICap(guest.id, new Date(Date.now() + rules.DAY_MS + 1000))).resolves.toBeUndefined();
+  });
+
   it("lets one connection sign up 3 coaches an hour, then refuses", async () => {
     for (let i = 0; i < 3; i++) await self.assertSignupCapacity(ip);
     await expect(self.assertSignupCapacity(ip)).rejects.toThrow(self.SignupBusyError);
