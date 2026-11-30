@@ -44,7 +44,7 @@ export function CoachNav({ demo = false, preview }: { demo?: boolean; /** Drawn 
 
   return (
     <>
-      <header className="sticky top-0 z-30 border-b border-line bg-bone/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 mt-[calc(env(safe-area-inset-top,0px)_*_-1)] pt-[env(safe-area-inset-top,0px)] border-b border-line bg-bone/80 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-8 md:h-16">
 
           <nav className="no-scrollbar hidden min-w-0 items-center gap-1 overflow-x-auto rounded-full border border-line bg-paper/80 p-1 md:flex" aria-label="Main">

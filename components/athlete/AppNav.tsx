@@ -41,7 +41,7 @@ export function AppNav({ isDemo, isCoach = false, hasProgress = true, restartPla
 
   return (
     <>
-      <header className={cn("sticky top-0 z-30 border-b border-line bg-bone/80 backdrop-blur-xl", inWorkout && "hidden md:block")}>
+      <header className={cn("sticky top-0 z-30 mt-[calc(env(safe-area-inset-top,0px)_*_-1)] pt-[env(safe-area-inset-top,0px)] border-b border-line bg-bone/80 backdrop-blur-xl", inWorkout && "hidden md:block")}>
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-8 md:h-16">
 
           <nav className="hidden items-center gap-1 rounded-full border border-line bg-paper/80 p-1 md:flex" aria-label="Main">
