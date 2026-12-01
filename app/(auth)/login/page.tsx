@@ -5,7 +5,7 @@ import Link from "next/link";
 import { emailTypo } from "@/lib/email-typos";
 import { Loader2 } from "lucide-react";
 import { Logo } from "@/components/athlete/Logo";
-import { GoogleButton, signInWithPassword } from "@/components/athlete/account";
+import { GoogleButton, PasswordInput, signInWithPassword } from "@/components/athlete/account";
 import { safeReturnPath } from "@/lib/oauth/policy";
 import { useEscape } from "@/hooks/use-escape";
 import { SheetLock } from "@/components/ui/sheet-lock";
@@ -24,7 +24,6 @@ export default function LoginPage() {
   const [trouble, setTrouble] = useState(false);
   const submitRef = useRef<HTMLButtonElement>(null);
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,11 +32,22 @@ export default function LoginPage() {
   const [next, setNext] = useState("/");
   useEffect(() => setNext(safeReturnPath(new URLSearchParams(window.location.search).get("callbackUrl")) ?? "/"), []);
 
-  async function signInPassword(e: React.FormEvent) {
+  async function signInPassword(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // Read what is in the fields now, not what the page last heard: a password manager can fill a field without an input
+    // event. (The form has no native "Please fill out this field"; an empty field is said in our own words below.)
+    const form = new FormData(e.currentTarget);
+    const em = String(form.get("email") ?? email).trim();
+    const pw = String(form.get("password") ?? "");
+    if (em !== email) setEmail(em);
+    if (!em || !pw) {
+      setError(!em ? "Enter your email." : "Enter your password.");
+      document.getElementById(!em ? "email" : "password")?.focus();
+      return;
+    }
     setLoading(true);
     setError(null);
-    if (await signInWithPassword(email, password)) {
+    if (await signInWithPassword(em, pw)) {
       // The home page sends each account to its own start: Today for athletes, Inbox for coaches.
       window.location.assign(next);
       return;
@@ -95,14 +105,14 @@ export default function LoginPage() {
           <p className="mt-3 text-[16px] text-ink-soft">Progress is the product.</p>
 
           {mode === "password" ? (
-            <form onSubmit={signInPassword} className="mt-8 space-y-4">
+            <form onSubmit={signInPassword} noValidate className="mt-8 space-y-4">
               <div>
                 <label htmlFor="email" className={label}>Email</label>
-                <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required autoComplete="email" maxLength={254} className={field} />
+                <input id="email" name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" maxLength={254} className={field} />
               </div>
               <div>
                 <label htmlFor="password" className={label}>Password</label>
-                <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" maxLength={200} className={field} />
+                <PasswordInput id="password" name="password" autoComplete="current-password" maxLength={200} className={field} />
               </div>
               {error && (
                 <div role="alert" className="space-y-1">
