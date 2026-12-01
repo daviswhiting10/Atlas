@@ -3,7 +3,7 @@
  *
  *  - "card": a self-serve athlete (one who makes their own plan, a coach on their own training included) with no plan
  *    gets the "No plan yet" card: three doors (Import, Build it myself, Atlas builds it) and the log-a-workout fallback.
- *  - "coached": her coach writes the plan, so the doors are not hers: she waits for it.
+ *  - "coached": their coach writes the plan, so the doors are not theirs: they wait for it.
  *  - "guest": guests stay blocked from the doors (reading a file costs money); they keep the plain fallback.
  *  - "plan": there is a plan, so Today shows its next workout.
  */

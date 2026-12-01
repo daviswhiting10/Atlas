@@ -66,7 +66,7 @@ export function guardActions<A extends Record<string, Action | undefined>>(actio
 
 /**
  * A client the coach added a moment ago whose answer never came back: the same name (and email, if given) created since
- * `since`. Trying "Add" again must not make a second copy of her.
+ * `since`. Trying "Add" again must not make a second copy of them.
  */
 export function createdSince<C extends { id: string; fullName: string; email?: string | null; createdAt: string }>(
   clients: C[],

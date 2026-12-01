@@ -1554,7 +1554,7 @@ export default function WorkoutLogger({
           <Textarea
             value={rawInput}
             onChange={(e) => setRawInput(e.target.value)}
-            placeholder="She crushed it today — hit 95 lb on bench for the first time…"
+            placeholder="Crushed it today — hit 95 lb on bench for the first time…"
             rows={4}
             className="text-sm resize-none font-mono"
           />

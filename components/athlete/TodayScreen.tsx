@@ -145,7 +145,7 @@ export function TodayScreen({
       {empty === "coached" && (
         <>
           <EmptyStart />
-          {/* Her coach may assign the plan any moment: it should appear without a reload. */}
+          {/* Their coach may assign the plan any moment: it should appear without a reload. */}
           <RefreshWhileEmpty />
         </>
       )}

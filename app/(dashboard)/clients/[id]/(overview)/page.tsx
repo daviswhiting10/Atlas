@@ -72,7 +72,7 @@ export default async function ClientPage({ params }: { params: { id: string } })
       progress={
         hasProgressToShow(data) ? (
           <>
-            {/* The line leaves lighter weeks out, so it can end before her latest session: say so. */}
+            {/* The line leaves lighter weeks out, so it can end before their latest session: say so. */}
             {newestIsLighter(data.exercises) && <p className="mb-4 text-[13px] text-ink-mute">Lighter week: its sessions aren&apos;t in the line.</p>}
             <ProgressView data={data} goalMetric={metric} session={{ load: clientSessionSummary, hrefPrefix: `/clients/${params.id}/sessions/`, by: "logId" }} history={calendar.kind === "grid" ? <HistoryCalendar calendar={historyView(calendar)} /> : undefined} />
           </>

@@ -21,7 +21,7 @@ export type LatestSession = {
   /** The client tapped Finish on this workout (AssignedWorkout.loggedBy); says nothing about who entered each set. */
   finishedByClient: boolean;
   review: Review;
-  /** The day it happened, in her time zone (the PR chips are matched on it). */
+  /** The day it happened, in their time zone (the PR chips are matched on it). */
   day: string;
 };
 

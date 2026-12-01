@@ -31,8 +31,8 @@ export function DeleteClientSheet({ preview, onDelete, onClose }: { preview: Del
           <li>
             {preview.sessions} logged session{preview.sessions === 1 ? "" : "s"}, with every set, note and goal
           </li>
-          <li>Her plans (your program library stays)</li>
-          <li>{preview.login ? <>Her login, {preview.login}: {first} won&apos;t be able to sign in</> : "No login to remove"}</li>
+          <li>Their plans (your program library stays)</li>
+          <li>{preview.login ? <>Their login, {preview.login}: {first} won&apos;t be able to sign in</> : "No login to remove"}</li>
         </ul>
         <p className="mt-3 text-sm font-medium text-ink">This can&apos;t be undone.</p>
         <div className="mt-6 space-y-2">

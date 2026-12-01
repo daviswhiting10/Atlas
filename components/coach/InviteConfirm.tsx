@@ -7,17 +7,27 @@ import { Loader2, X } from "lucide-react";
 import { useEscape } from "@/hooks/use-escape";
 import { emailTypo } from "@/lib/email-typos";
 
+/** "Maya's email": the client's first name, or "Client's email" when there is no name. */
+export function emailHeading(name?: string | null): string {
+  const first = (name ?? "").trim().split(/\s+/)[0];
+  return first ? `${first}'s email` : "Client's email";
+}
+
 /**
  * Before an invite (or a new sign-in link) is made: the address it's for, to check. "Sending to … — is that
- * right?", a one-tap fix for an obvious typo (".con"), and a way to change it. Changing it here also changes her
- * login if she has one (PATCH /api/clients/[id]), so a typo can always be corrected.
+ * right?", a one-tap fix for an obvious typo (".con"), and a way to change it. Changing it here also changes their
+ * login if they have one (PATCH /api/clients/[id]), so a typo can always be corrected. The heading is the client's first name
+ * ("Maya's email"), or "Client's email" when there is no name.
  */
 export function InviteConfirm({
+  name,
   email,
   onConfirm,
   onSaveEmail,
   onClose,
 }: {
+  /** The client's name (the heading uses the first word); none: "Client's email". */
+  name?: string | null;
   email: string | null;
   onConfirm: () => Promise<void>;
   /** Saves the corrected address; resolves to an error message, or null when saved. */
@@ -81,7 +91,7 @@ export function InviteConfirm({
               void save(draft);
             }}
           >
-            <h2 className="text-2xl text-ink">Her email</h2>
+            <h2 className="text-2xl text-ink">{emailHeading(name)}</h2>
             <input
               type="email"
               value={draft}

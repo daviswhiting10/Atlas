@@ -29,8 +29,8 @@ function fixture(): W[] {
   );
 }
 const set = (list: W[], wid: string, over: Partial<W>) => list.map((w) => (w.id === wid ? { ...w, ...over } : w));
-/** What he did: Days 1 and 2 on their days; on 11/23 (evening, New York) week 2's Day 1; on 11/24 week 1's Days 3 and 4; then nothing from the plan. A session for week 3's Day 1 was started on 11/23 and left unfinished. */
-function his(): W[] {
+/** What they did: Days 1 and 2 on their days; on 11/23 (evening, New York) week 2's Day 1; on 11/24 week 1's Days 3 and 4; then nothing from the plan. A session for week 3's Day 1 was started on 11/23 and left unfinished. */
+function scenario(): W[] {
   let l = fixture();
   l = set(l, id(1, 1), { status: "LOGGED", sessionAt: "2026-11-21T15:00:00.000Z" });
   l = set(l, id(1, 2), { status: "LOGGED", sessionAt: "2026-11-22T15:00:00.000Z" });
@@ -47,7 +47,7 @@ const overview = (workouts: W[]): PlanOverview => {
 const ids = (g: ReturnType<typeof weekGrid>) => g!.cells.map((c) => c.items.map((x) => `${x.workout.id}${x.done ? "✓" : ""}${x.upNext ? "*" : ""}${x.unfinished ? "~" : ""}`).join("+") || "-");
 
 describe("the day rule on the owner's plan (Mon 11/30)", () => {
-  const s = planSchedule(his(), TODAY, NY);
+  const s = planSchedule(scenario(), TODAY, NY);
   it("up next is week 1's Day 5, in week 1, drawn on today", () => {
     expect(s.next?.id).toBe(id(1, 5));
     expect(s.currentWeek).toBe(1);
@@ -63,12 +63,12 @@ describe("the day rule on the owner's plan (Mon 11/30)", () => {
   });
   it("logged sessions never move: each is on the day it was done, in New York (01:20 UTC on 11/24 is 11/23)", () => {
     expect(s.dayOf.get(id(2, 1))).toBe("2026-11-23");
-    expect(planSchedule(his(), TODAY, "UTC").dayOf.get(id(2, 1))).toBe("2026-11-24");
+    expect(planSchedule(scenario(), TODAY, "UTC").dayOf.get(id(2, 1))).toBe("2026-11-24");
     expect(s.dayOf.get(id(1, 3))).toBe("2026-11-24");
     expect(s.dayOf.get(id(1, 4))).toBe("2026-11-24");
   });
   it("nothing still to do sits on a past day", () => {
-    for (const w of his()) if (w.status !== "LOGGED") expect(s.dayOf.get(w.id)! >= TODAY).toBe(true);
+    for (const w of scenario()) if (w.status !== "LOGGED") expect(s.dayOf.get(w.id)! >= TODAY).toBe(true);
   });
   it("the unfinished session is shown on 11/23, isn't done and doesn't block up next; its workout keeps its place", () => {
     expect(s.unfinishedOn.get(id(3, 1))).toBe("2026-11-23");
@@ -76,7 +76,7 @@ describe("the day rule on the owner's plan (Mon 11/30)", () => {
     expect(s.next?.id).toBe(id(1, 5));
   });
 
-  const p = overview(his());
+  const p = overview(scenario());
   it("the calendar: this week has up next on today and Day 6 tomorrow; last week shows only what was done, and the unfinished one", () => {
     expect(ids(weekGrid(p, "2026-11-30", TODAY, NY))).toEqual([`${id(1, 5)}*`, id(1, 6), "-", "-", id(2, 2), id(2, 3), id(2, 4)]);
     expect(ids(weekGrid(p, "2026-11-23", TODAY, NY))).toEqual([`${id(2, 1)}✓+${id(3, 1)}~`, `${id(1, 3)}✓+${id(1, 4)}✓`, "-", "-", "-", "-", "-"]);
@@ -85,7 +85,7 @@ describe("the day rule on the owner's plan (Mon 11/30)", () => {
   it("the calendar's Week header, Today's week, the coach's week and the You card agree: week 1", () => {
     expect(calendarWeek(p, mondayOf(TODAY), TODAY, NY)).toBe(1);
     expect(p.currentWeek).toBe(1);
-    const rows = his().map((w) => ({ id: w.id, order: w.order, name: w.name, scheduledDate: new Date(`${w.date}T00:00:00Z`), status: "PLANNED", done: w.status === "LOGGED" }));
+    const rows = scenario().map((w) => ({ id: w.id, order: w.order, name: w.name, scheduledDate: new Date(`${w.date}T00:00:00Z`), status: "PLANNED", done: w.status === "LOGGED" }));
     const now = new Date("2026-11-30T15:00:00Z");
     const start = new Date("2026-11-21T00:00:00Z");
     expect(weekCount(start, rows, now)).toEqual({ week: 1, done: 4, planned: 6 });
@@ -106,7 +106,7 @@ describe("the day rule on the owner's plan (Mon 11/30)", () => {
 
 describe("the day rule: done today, ahead, skipped, off-plan, finished", () => {
   it("a plan workout done today shows done on today; the next one moves to tomorrow and is up next", () => {
-    const l = set(his(), id(1, 5), { status: "LOGGED", sessionAt: "2026-11-30T15:00:00.000Z" });
+    const l = set(scenario(), id(1, 5), { status: "LOGGED", sessionAt: "2026-11-30T15:00:00.000Z" });
     const s = planSchedule(l, TODAY, NY);
     expect(s.doneToday.map((w) => w.id)).toEqual([id(1, 5)]);
     expect(s.next?.id).toBe(id(1, 6));
@@ -139,20 +139,20 @@ describe("the day rule: done today, ahead, skipped, off-plan, finished", () => {
     expect([s.shift, s.dayOf.get(id(1, 1))]).toEqual([0, "2026-11-21"]);
   });
   it("a skipped workout is passed over and not drawn", () => {
-    const l = set(his(), id(1, 5), { status: "SKIPPED" });
+    const l = set(scenario(), id(1, 5), { status: "SKIPPED" });
     const s = planSchedule(l, TODAY, NY);
     expect(s.next?.id).toBe(id(1, 6));
     expect(s.dayOf.get(id(1, 6))).toBe(TODAY);
     expect(s.dayOf.has(id(1, 5))).toBe(false);
   });
   it("sessions that are no plan workout never move anything: one done today leaves up next on today", () => {
-    const p = overview(his());
+    const p = overview(scenario());
     const g = weekGrid(p, "2026-11-30", TODAY, NY, [{ id: "walk", day: TODAY, title: "Walk", href: null, minutes: 30, sets: 0 }])!;
     expect(g.cells[0].upNext).toBe(true);
     expect(g.cells[0].extras.map((x) => x.id)).toEqual(["walk"]);
   });
   it("an unfinished session started today on up next is one card on today: up next and unfinished", () => {
-    const l = set(his(), id(1, 5), { draftAt: "2026-11-30T14:00:00.000Z" });
+    const l = set(scenario(), id(1, 5), { draftAt: "2026-11-30T14:00:00.000Z" });
     expect(ids(weekGrid(overview(l), "2026-11-30", TODAY, NY))[0]).toBe(`${id(1, 5)}*~`);
   });
   it("a finished plan: nothing moves, no up next, the last week", () => {

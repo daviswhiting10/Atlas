@@ -1,5 +1,5 @@
 /**
- * Deleting a client for good, from the roster: her record, everything logged under it, her plans, and her login.
+ * Deleting a client for good, from the roster: their record, everything logged under it, their plans, and their login.
  * One transaction, leaf rows first (the order the demo cleanup uses). Foreign keys are RESTRICT almost everywhere,
  * so a table this list doesn't know about stops the delete and rolls it all back: nothing is ever half-deleted.
  *
@@ -34,7 +34,7 @@ class Rollback extends Error {
   }
 }
 
-/** Delete her completely. With dryRun, everything is deleted and then rolled back, so the counts are exact. */
+/** Delete them completely. With dryRun, everything is deleted and then rolled back, so the counts are exact. */
 export async function deleteClientCompletely(clientId: string, workspaceId: string, coachUserId: string, opts: { dryRun?: boolean } = {}): Promise<DeleteResult> {
   const preview = await clientDeletePreview(clientId, workspaceId, coachUserId);
   if (!preview.ok) return preview;

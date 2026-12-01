@@ -51,14 +51,14 @@ describe.skipIf(!RUN)("delete a client completely (dev database)", () => {
     await prisma.workspace.deleteMany({ where: { id: otherWs } });
   }, 120_000);
 
-  it("deletes one client and everything under her, her login too, and leaves every other client exactly as it was", async () => {
+  it("deletes one client and everything under them, their login too, and leaves every other client exactly as it was", async () => {
     const clients = await prisma.clientProfile.findMany({ where: { workspaceId, userId: null }, select: { id: true, fullName: true }, orderBy: { fullName: "asc" } });
     const [target, ...others] = clients;
     expect(others.length).toBeGreaterThan(0);
     const before = await rowsOf(target.id);
     expect(before.WorkoutLog).toBeGreaterThan(0);
     expect(before.SetLog).toBeGreaterThan(0);
-    // Give her a login and a pending code, the way an invited client has.
+    // Give them a login and a pending code, the way an invited client has.
     const login = await prisma.user.create({ data: { email: `qa-del-client-${target.id}@example.test`, role: "CLIENT", workspaceId }, select: { id: true, email: true } });
     await prisma.clientProfile.update({ where: { id: target.id }, data: { userId: login.id } });
     await prisma.verificationToken.create({ data: { identifier: `code:${login.email}`, token: "x".repeat(64), expires: new Date(Date.now() + 60_000) } });

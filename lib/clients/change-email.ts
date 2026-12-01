@@ -1,6 +1,6 @@
 /**
  * A coach corrects a client's email. If the client already has a login, the login's email changes with it, in the
- * same transaction, so she signs in with the corrected address and keeps her password and everything she logged.
+ * same transaction, so they sign in with the corrected address and keep their password and everything they logged.
  * Refused if another account already uses the new address. Unused sign-in links for the old address stop working
  * (they were for the old address).
  */
@@ -25,7 +25,7 @@ export async function changeClientEmail(clientId: string, workspaceId: string, r
     const login = linked?.role === "CLIENT" ? linked : null;
 
     if (login) {
-      if (email === "") return { ok: false, status: 400, error: "She signs in with this email, so it can't be empty." } as const;
+      if (email === "") return { ok: false, status: 400, error: "They sign in with this email, so it can't be empty." } as const;
       if (email !== login.email) {
         const taken = await tx.user.findUnique({ where: { email }, select: { id: true } });
         if (taken && taken.id !== login.id) return { ok: false, status: 409, error: "Another account already uses that email." } as const;
