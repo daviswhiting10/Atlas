@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import { bumpSeconds, durationLabel, durationRange, formatClock, parseClock, type BareUnit } from "@/lib/sessions/duration";
 import { timedKind } from "@/lib/plan/timed";
 import { cn } from "@/lib/utils";
+import { ChipRow } from "@/components/ui/chip-row";
 import {
   ArrowLeft,
   Calendar,
@@ -1408,15 +1409,13 @@ export default function WorkoutLogger({
 
   const allWeeks = Array.from(new Set(availableWorkouts.map(getWeekNum))).sort((a, b) => a - b);
 
-  const workoutsInPickerWeek = [...availableWorkouts]
-    .filter((w) => getWeekNum(w) === pickerWeek)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  // In the week's own order (Day 1 is the first workout), not alphabetical: "Day 3" then means the third day.
+  const byDay = (a: WorkoutOption, b: WorkoutOption) => a.scheduledDate.localeCompare(b.scheduledDate) || a.name.localeCompare(b.name);
+  const workoutsInPickerWeek = [...availableWorkouts].filter((w) => getWeekNum(w) === pickerWeek).sort(byDay);
 
   function handlePickerWeekChange(newWeek: number) {
     setPickerWeek(newWeek);
-    const days = [...availableWorkouts]
-      .filter((w) => getWeekNum(w) === newWeek)
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const days = [...availableWorkouts].filter((w) => getWeekNum(w) === newWeek).sort(byDay);
     const keep = days.find((w) => w.id === assignedWorkoutId);
     const next = keep ?? days.find((w) => w.status === "PLANNED") ?? days[0];
     if (next) {
@@ -1436,45 +1435,34 @@ export default function WorkoutLogger({
     setPickerDayId(workoutId);
   }
 
-  // ── Shared day picker — native <select> triggers iOS wheel on mobile ──────
+  // ── Shared day picker: chip rows (no native menu or wheel on a phone) ─────
   const renderDayPicker = (lead?: React.ReactNode) => availableWorkouts.length > 1 ? (
-    <div className="flex gap-2 mb-3">
+    <div className="mb-3 space-y-3">
       {lead}
-      {/* Week selector — hidden when there's only one week */}
+      {/* Week chips: hidden when there's only one week. A finished week has a small dot. */}
       {allWeeks.length > 1 && (
-        <div className="relative min-w-0 flex-1">
-          <select
-            value={pickerWeek}
-            onChange={(e) => handlePickerWeekChange(Number(e.target.value))}
-            className="w-full h-11 rounded-xl border-2 border-border bg-background px-3 pr-9 text-sm font-medium appearance-none focus:outline-none focus:border-primary touch-manipulation"
-            style={{ fontSize: "16px" }}
-          >
-            {allWeeks.map((wk) => (
-              <option key={wk} value={wk}>
-                Week {wk}
-                {availableWorkouts.filter((w) => getWeekNum(w) === wk).every((w) => w.status === "LOGGED") ? " ✓" : ""}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+        <div>
+          <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-mute">Week</p>
+          <ChipRow
+            label="Week"
+            value={String(pickerWeek)}
+            onPick={(k) => handlePickerWeekChange(Number(k))}
+            chips={allWeeks.map((wk) => ({ key: String(wk), label: `Week ${wk}`, done: availableWorkouts.filter((w) => getWeekNum(w) === wk).every((w) => w.status === "LOGGED") }))}
+          />
         </div>
       )}
-      {/* Day selector */}
-      <div className="relative min-w-0 flex-1">
-        <select
+      {/* Day chips: Day 1 to n in the week; the picked day's name is under them. */}
+      <div>
+        <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-mute">Day</p>
+        <ChipRow
+          label="Day"
           value={pickerDayId}
-          onChange={(e) => handlePickerDayChange(e.target.value)}
-          className="w-full h-11 rounded-xl border-2 border-border bg-background px-3 pr-9 text-sm font-medium appearance-none focus:outline-none focus:border-primary touch-manipulation"
-          style={{ fontSize: "16px" }}
-        >
-          {workoutsInPickerWeek.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.name}
-              {w.status === "LOGGED" ? " ✓" : w.status === "SKIPPED" ? " –" : ""}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+          onPick={handlePickerDayChange}
+          chips={workoutsInPickerWeek.map((w, i) => ({ key: w.id, label: `Day ${i + 1}`, done: w.status === "LOGGED", aria: `Day ${i + 1}, ${w.name}${w.status === "LOGGED" ? ", done" : w.status === "SKIPPED" ? ", skipped" : ""}` }))}
+        />
+        {workoutsInPickerWeek.find((w) => w.id === pickerDayId) && (
+          <p className="mt-1.5 text-sm text-ink-soft">{workoutsInPickerWeek.find((w) => w.id === pickerDayId)!.name}</p>
+        )}
       </div>
     </div>
   ) : lead ? <div className="mb-3 flex">{lead}</div> : null;
@@ -1890,13 +1878,13 @@ export default function WorkoutLogger({
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <label className="mb-3 block">
+            <label className="mb-3 block min-w-0">
               <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-mute">Done on</span>
               <DayInput
                 value={logDate}
                 max={localToday()}
                 onDay={(d) => d && handleDateChange(d)}
-                className="h-11 w-full rounded-xl border-2 border-border bg-background px-3 text-[16px] text-ink"
+                className="block h-11 w-full min-w-0 max-w-full appearance-none rounded-xl border-2 border-border bg-background px-3 text-left text-[16px] text-ink [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left"
               />
             </label>
             {dayPicker}
