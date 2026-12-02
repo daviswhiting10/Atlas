@@ -20,7 +20,7 @@ import { InviteConfirm } from "@/components/coach/InviteConfirm";
 import { DeleteClientSheet, type DeletePreview } from "@/components/coach/DeleteClientSheet";
 import type { LoginStatus } from "@/lib/coach/login-status";
 import { PlanStart } from "@/components/coach/PlanStart";
-import { SheetPlanUpload } from "@/components/coach/SheetPlanUpload";
+import { DraftNotice } from "@/components/coach/DraftNotice";
 import { initialDoor } from "@/lib/plan-start";
 import { deletePlan } from "@/lib/actions/coach-plan";
 import { NO_CONNECTION } from "@/lib/net/guard";
@@ -106,7 +106,7 @@ function localDate(dateStr: string): Date {
  */
 type View = "progress" | "sessions" | "plan" | "notes";
 
-export function ClientDetail({ week, progress, history, report, latest, access, initial, glance }: { /** The last 30 days and a few numbers, above the fold. */ glance?: React.ReactNode; /** Invited, opened, password set: where the client is with the app. */ access?: LoginStatus | null; /** A row that opens the latest progress report (nothing until a block has finished). */ report?: React.ReactNode; /** The latest finished session, judged against the plan (nothing until they have finished one). */ latest?: React.ReactNode; /** The week so far and the main lifts, shown above the progress charts on the first tab (null: nothing to show yet). */ week?: React.ReactNode; /** null: nothing to chart yet. */ progress: React.ReactNode; /** The History calendar, on top of Sessions. */ history?: React.ReactNode; /** The client, loaded with the page. */ initial?: unknown }) {
+export function ClientDetail({ week, progress, history, report, latest, access, initial, glance, draftPrompt = "", canWrite = true }: { /** The goal and latest intake note: where Describe it starts (server side). */ draftPrompt?: string; /** False for a demo or guest coach: the AI writer is not available. */ canWrite?: boolean; /** The last 30 days and a few numbers, above the fold. */ glance?: React.ReactNode; /** Invited, opened, password set: where the client is with the app. */ access?: LoginStatus | null; /** A row that opens the latest progress report (nothing until a block has finished). */ report?: React.ReactNode; /** The latest finished session, judged against the plan (nothing until they have finished one). */ latest?: React.ReactNode; /** The week so far and the main lifts, shown above the progress charts on the first tab (null: nothing to show yet). */ week?: React.ReactNode; /** null: nothing to chart yet. */ progress: React.ReactNode; /** The History calendar, on top of Sessions. */ history?: React.ReactNode; /** The client, loaded with the page. */ initial?: unknown }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [client, setClient] = useState<Client | null>(() => (initial as Client | undefined) ?? null);
@@ -250,6 +250,9 @@ export function ClientDetail({ week, progress, history, report, latest, access, 
   const shown: View = view === "progress" && !progress && !week ? "sessions" : view;
   // No plan yet and nothing logged: the page leads with Create a plan.
   const noPlanNoSessions = client.programAssignments.length === 0 && client.workoutLogs.length === 0;
+  // A draft already waiting for review (a plan not yet assigned): Describe it points to it rather than quietly making a second.
+  const pausedDraft = client.programAssignments.find((a) => a.status === "PAUSED");
+  const draft = pausedDraft ? { id: pausedDraft.id, name: pausedDraft.name } : null;
   const views: Array<{ id: View; label: string }> = [
     ...(progress || week ? [{ id: "progress" as const, label: "Week" }] : []),
     { id: "sessions", label: "Sessions" },
@@ -308,13 +311,15 @@ export function ClientDetail({ week, progress, history, report, latest, access, 
       {invite && <InviteSheet name={client.fullName} invite={invite} onClose={() => setInvite(null)} />}
 
       {/* ── The one action ──────────────────────────────────────────────── */}
+      {/* A draft waiting for review: pointed to here, wherever the page is open. */}
+      {draft && <DraftNotice clientId={client.id} firstName={client.fullName.split(" ")[0]} draft={draft} />}
       {noPlanNoSessions ? (
         // A client with no plan and no sessions: the page leads with making a plan (drop a file, or tap to choose one);
         // logging is a quieter link under it. Once there is a plan or a session, the layout below is the usual one.
         <section className="mb-8" aria-label="Create a plan">
           <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-ink">Create a plan</h2>
           <div className="mt-3 max-w-xl">
-            <SheetPlanUpload clientId={client.id} firstName={client.fullName.split(" ")[0]} />
+            <PlanStart client={{ id: client.id, fullName: client.fullName, primaryGoal: client.primaryGoal }} initialDoor={startDoor} openDescribe draftPrompt={draftPrompt} draft={draft} canWrite={canWrite} />
           </div>
           <Link href={`/clients/${client.id}/log`} className="press mt-3 inline-flex min-h-11 items-center text-[15px] font-medium text-ink-soft hover:text-ink">
             Log session
@@ -417,7 +422,8 @@ export function ClientDetail({ week, progress, history, report, latest, access, 
 
       {shown === "plan" && (
         <div className="fade-in">
-          <PlanStart client={{ id: client.id, fullName: client.fullName, primaryGoal: client.primaryGoal }} initialDoor={startDoor} />
+          {/* With no plan and nothing logged the three ways are already at the top of the page: not twice. */}
+          {!noPlanNoSessions && <PlanStart client={{ id: client.id, fullName: client.fullName, primaryGoal: client.primaryGoal }} initialDoor={startDoor} draftPrompt={draftPrompt} draft={draft} canWrite={canWrite} />}
           {client.programAssignments.length > 0 && (
             <div className="space-y-2">
               {client.programAssignments.map((a) => (

@@ -22,6 +22,8 @@ import {
 import { PlanView, type PlanActions } from "@/components/athlete/PlanView";
 import { WeekNotesEditor } from "@/components/coach/WeekNotesEditor";
 import { AssignPanel } from "@/components/coach/AssignPanel";
+import { DraftTools } from "@/components/coach/DraftTools";
+import { isGuestEmail } from "@/lib/guest-rules";
 
 // "Describe it", "Write one for me" and Regenerate call the AI here (lib/actions/coach-plan): 15-50 s, as plan-from-sheet.
 export const maxDuration = 120;
@@ -128,6 +130,8 @@ export default async function ClientPlanPage({ params }: { params: { id: string;
               hasLivePlan={client.programAssignments.length > 0}
               notInvited={!client.userId && !!client.email?.trim()}
             />
+            {/* Regenerate (the words it was written from) and Save to My programs. */}
+            <DraftTools clientId={client.id} assignmentId={plan.id} prompt={plan.goalText ?? ""} firstName={firstName} canWrite={!isGuestEmail(session?.user?.email ?? "")} />
           </aside>
         )}
       </div>
