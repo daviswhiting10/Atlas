@@ -73,7 +73,7 @@ export type WorkoutSummary = {
     note?: string | null;
     /** What the movement looks like, when the library has it. */
     picture: Picture | null;
-    /** Strength, cardio or mobility (from the exercise's muscles): what the Plan week grid's icon says. */
+    /** Strength, cardio or mobility (lib/plan/workout-kind): what the Plan week grid's icon says. */
     kind?: ExerciseKind;
     /** Warm-up, block or cool-down, as stored (read with lib/workouts/structure). */
     section: string | null;
@@ -174,7 +174,7 @@ export async function loadPlanOverview({
           notes: true,
           exercises: {
             orderBy: { order: "asc" },
-            select: { id: true, exerciseId: true, prescribedSets: true, notes: true, section: true, exercise: { select: { name: true, slug: true, gifUrl: true, primaryMuscles: true } } },
+            select: { id: true, exerciseId: true, prescribedSets: true, notes: true, section: true, mode: true, activity: true, exercise: { select: { name: true, slug: true, gifUrl: true, primaryMuscles: true } } },
           },
         },
       },
@@ -215,7 +215,7 @@ export async function loadPlanOverview({
         aweId: e.id,
         exerciseId: e.exerciseId,
         slug: e.exercise.slug,
-        kind: exerciseKind(e.exercise.primaryMuscles),
+        kind: exerciseKind(e.exercise.primaryMuscles, { mode: e.mode, activity: e.activity, unit: sets[0]?.unit === "secs" ? "secs" : "reps", name: e.exercise.name }),
         name: displayName(e.exercise.slug, e.exercise.name),
         sets: sets.length,
         reps: repLabel(sets),
