@@ -118,6 +118,24 @@ describe("the day rule: done today, ahead, skipped, off-plan, finished", () => {
     const s2 = planSchedule(on, "2026-11-21", NY);
     expect([s2.shift, s2.dayOf.get(id(1, 2))]).toEqual([0, "2026-11-22"]);
   });
+  it("a later workout done today keeps up next and draws it tomorrow; coach weekCount unchanged when that workout is from a later week", () => {
+    // Up next is week 1's Day 5 (overdue, so on today). They do week 2's Day 4 instead ("Do a different workout").
+    const l = set(scenario(), id(2, 4), { status: "LOGGED", sessionAt: "2026-11-30T15:00:00.000Z" });
+    const s = planSchedule(l, TODAY, NY);
+    expect(s.doneToday.map((w) => w.id)).toEqual([id(2, 4)]);
+    expect(s.next?.id).toBe(id(1, 5)); // the skipped one is still up next
+    expect(s.dayOf.get(id(2, 4))).toBe(TODAY); // the one done is on today
+    expect(s.dayOf.get(id(1, 5))).toBe("2026-12-01"); // and up next is drawn tomorrow
+    expect(s.currentWeek).toBe(1);
+    // The coach's count for the week is the same as before: a week 2 workout done doesn't count in week 1.
+    const rows = (list: W[]) => list.map((w) => ({ id: w.id, order: w.order, name: w.name, scheduledDate: new Date(`${w.date}T00:00:00Z`), status: "PLANNED", done: w.status === "LOGGED" }));
+    const now = new Date("2026-11-30T18:00:00Z");
+    const start = new Date("2026-11-21T00:00:00Z");
+    expect(weekCount(start, rows(l), now)).toEqual(weekCount(start, rows(scenario()), now));
+    expect(weekCount(start, rows(l), now)).toEqual({ week: 1, done: 4, planned: 6 });
+    // Nothing was reordered: plan order and the stored dates are as they were.
+    expect(l.map((w) => [w.id, w.order, w.date])).toEqual(scenario().map((w) => [w.id, w.order, w.date]));
+  });
   it("ahead of the plan: nothing moves earlier, up next and the rest keep the plan's own dates and days off", () => {
     const l = [1, 2, 3, 4, 5].reduce((acc, d) => set(acc, id(1, d), { status: "LOGGED", sessionAt: "2026-11-23T15:00:00.000Z" }), fixture());
     const s = planSchedule(l, "2026-11-24", NY); // Day 6 is dated 11/26
@@ -232,6 +250,10 @@ describe("every screen goes through the day rule", () => {
     ["../coach/week.ts", "planSchedule("],
     ["../mcp/tools/programs.ts", "planSchedule("],
     ["../../components/athlete/TodayScreen.tsx", "planSchedule("],
+    // "Do a different workout": its choices and their days come from the rule's own result.
+    ["../../components/athlete/TodayScreen.tsx", "switchChoices(plan.workouts, schedule)"],
+    ["./switch.ts", "schedule.dayOf.get(w.id)"],
+    ["./switch.ts", "w.id !== schedule.next?.id"],
     ["../../components/athlete/PlanWeek.tsx", "calendarWeek(plan, monday, today, timeZone)"],
     ["../../components/athlete/PlanWeek.tsx", "openingMonday(plan, today, timeZone, offPlan)"],
   ];
