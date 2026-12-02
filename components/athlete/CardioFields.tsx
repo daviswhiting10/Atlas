@@ -20,7 +20,7 @@ export function CardioSetRow({
   onToggleDone,
   unit,
   onUnitChange,
-  showLevel = true,
+  showLevel = false,
   className,
 }: {
   setNumber: number;
@@ -33,7 +33,7 @@ export function CardioSetRow({
   /** The distance unit. "m" (a rower, a ski erg) has no switch; "mi" and "km" switch with a tap. */
   unit: DistUnit;
   onUnitChange?: (unit: DistUnit) => void;
-  /** False until the level column is approved: the level field is not drawn at all. */
+  /** Hidden by default: the level field is drawn only when this is true (W1 turns it on once the level column exists). */
   showLevel?: boolean;
   className?: string;
 }) {

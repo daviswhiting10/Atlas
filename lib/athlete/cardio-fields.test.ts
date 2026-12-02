@@ -65,8 +65,9 @@ describe("the components", () => {
     expect(c).toContain("const canTick = value.seconds != null && value.seconds > 0;");
     expect(c).toContain("disabled={!canTick && !done}");
   });
-  it("the level field is drawn only on a machine, with its label, and only when approved", () => {
+  it("the level field is hidden by default, and drawn only on a machine, with its label, when showLevel is on", () => {
     const c = read("components/athlete/CardioFields.tsx");
+    expect(c).toContain("showLevel = false,");
     expect(c).toContain("showLevel && cardio.machine && cardio.levelLabel");
   });
 });
