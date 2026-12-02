@@ -681,14 +681,21 @@ export async function reassignSlots(workoutLogId: string): Promise<Array<{ week:
 }
 
 /**
- * What the Log button on Today can offer right now: the plan session started today and not finished (to continue), the
- * same rule as Today's Resume. One left from an earlier day is continued from the Plan calendar. Own data only. (The
- * running challenge is known to the page already.)
+ * What the Log button on Today can offer right now: a plan session that was started and not finished, to continue. The one
+ * started today first (the same rule as Today's Resume and opening the app); failing that, the newest unfinished plan
+ * session from any day, as before, even one on a plan that has since been replaced. Own data only. (The running challenge
+ * is known to the page already.)
  */
 export async function logOptions(): Promise<{ inProgress: { id: string; name: string } | null }> {
   const { clientId } = await requireAthlete();
-  const open = await sessionInProgress(clientId, safeTimeZone(cookies().get(TZ_COOKIE)?.value));
-  return { inProgress: open ? { id: open.id, name: open.name } : null };
+  const today = await sessionInProgress(clientId, safeTimeZone(cookies().get(TZ_COOKIE)?.value));
+  if (today) return { inProgress: { id: today.id, name: today.name } };
+  const older = await prisma.workoutLog.findFirst({
+    where: { clientId, completedAt: null, assignedWorkoutId: { not: null }, sets: { some: {} }, assignedWorkout: { status: { not: "SKIPPED" } } },
+    orderBy: { date: "desc" },
+    select: { assignedWorkoutId: true, assignedWorkout: { select: { name: true } } },
+  });
+  return { inProgress: older?.assignedWorkoutId ? { id: older.assignedWorkoutId, name: older.assignedWorkout?.name ?? "Workout" } : null };
 }
 
 /**
