@@ -32,12 +32,15 @@ import { useDragOrder } from "@/app/(dashboard)/clients/[id]/log/useDragOrder";
 import { DragHandle, DragStatus } from "@/components/logger/DragHandle";
 import { cn } from "@/lib/utils";
 import { useLongPress } from "@/hooks/use-long-press";
-import { allDone, nextOpen } from "@/lib/sessions/flow";
+import { allDone, firstUndone, nextOpen } from "@/lib/sessions/flow";
 import { bulkIndices, exerciseBulk, missingWeight, queueBulk, workoutBulk, type BulkMode } from "@/lib/sessions/check-all";
 import { CheckAllButton, CheckAllSheet } from "@/components/logger/check-all";
 import { DurationStepper } from "@/components/athlete/DurationStepper";
 import { durationRange, formatClock } from "@/lib/sessions/duration";
-import { addPending, clearPending, isNetworkError, pendingKey, readPending } from "@/lib/sessions/pending";
+import { addPending, clearPending, growTo, isNetworkError, pendingKey, readPending } from "@/lib/sessions/pending";
+import { minutesBetween } from "@/lib/sessions/started-at";
+import { elapsedMs, formatElapsed } from "@/lib/athlete/elapsed";
+import { useNow } from "@/hooks/use-now";
 import { conflictMessage } from "@/lib/sessions/replay";
 import { queuedFinish } from "@/lib/sessions/pending-finish";
 import { finishAction, sendFinish } from "@/lib/sessions/finish";
@@ -186,7 +189,8 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
   const router = useRouter();
   const [sets, setSetsState] = useState<SetMap>(() => Object.fromEntries(data.exercises.map((e) => [e.aweId, e.sets])));
   const setsRef = useRef(sets);
-  // Cards that are open: the first exercise with sets left to log. Tap a header to fold or open.
+  // Cards that are open: the first exercise with sets left to log (once the page has settled, the one holding the first set
+  // not done in this session's order: see "Where it opens" below). Tap a header to fold or open.
   const [open, setOpen] = useState<Set<string>>(() => {
     const first = data.exercises.find((e) => e.sets.some((s) => !s.done)) ?? data.exercises[0];
     return new Set(first ? [first.aweId] : []);
@@ -206,7 +210,9 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
       return next;
     });
   const [rest, setRest] = useState<{ endsAt: number; total: number } | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  // One clock for the running time and the rest countdown: the time now, not a count of ticks (lib/athlete/elapsed), read
+  // again every second and the moment the app comes back to the front.
+  const now = useNow(true);
   const [records, setRecords] = useState<Record<string, string>>({});
   /** Sets whose save failed, or has waited offline a while: one small amber dot on that row. Never shown for a save that worked. */
   const [unsaved, setUnsaved] = useState<Record<string, true>>({});
@@ -225,7 +231,13 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
   const [switching, setSwitching] = useState(false);
   const [summary, setSummary] = useState<null | { minutes: number }>(null);
   const [finishing, startFinish] = useTransition();
-  const startedAt = useRef(Date.now());
+  // When the session started: its stored start (lib/sessions/started-at), from the server. None before the first set is
+  // saved (no clock shows then); the first save brings it. The running time and the saved length both come from it.
+  const [startedAt, setStartedAt] = useState<string | null>(data.startedAt ?? null);
+  const startedAtRef = useRef(startedAt);
+  startedAtRef.current = startedAt;
+  // The athlete did something (a tap, a scroll): the logger stops placing the screen for them.
+  const acted = useRef(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const debounce = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
@@ -307,6 +319,7 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
         if (!live || !r) return;
         const mine = (list: LoggerSet[]) => JSON.stringify(list.map((x) => [x.setNumber, x.weight, x.reps, x.done, x.setLogId]));
         apply(reconcile(setsRef.current, openedSets.current, r.sets, (a, b) => mine(a) === mine(b)));
+        land();
       })
       .catch(() => {});
     return () => {
@@ -404,11 +417,24 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     return () => window.removeEventListener("keydown", onKey);
   }, [switching]);
 
-  // One clock drives the elapsed time and the rest countdown.
+  // A rest running when the page went away (iOS reloads it, or the app was closed) carries on: its end is kept on the phone.
+  const restKey = `atlas:rest:${data.id}`;
+  const restRead = useRef(false);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(t);
-  }, []);
+    if (!restRead.current) {
+      restRead.current = true;
+      try {
+        const kept = JSON.parse(store()?.getItem(restKey) ?? "null") as { endsAt?: unknown; total?: unknown } | null;
+        if (kept && typeof kept.endsAt === "number" && typeof kept.total === "number" && kept.endsAt > Date.now()) setRest({ endsAt: kept.endsAt, total: kept.total });
+        else store()?.removeItem(restKey);
+      } catch {}
+      return;
+    }
+    try {
+      if (rest) store()?.setItem(restKey, JSON.stringify(rest));
+      else store()?.removeItem(restKey);
+    } catch {}
+  }, [rest, restKey]);
 
   useEffect(() => {
     if (rest && now >= rest.endsAt) {
@@ -455,6 +481,8 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
           // A failed answer can come back as nothing rather than an error: that's a refusal too.
           if (!res?.setLogId) throw new Error("The set wasn't saved");
           replay.current.delete(key);
+          // The session's stored start (the first save creates it): the clock runs from here.
+          if (res.startedAt && res.startedAt !== startedAtRef.current) setStartedAt(res.startedAt);
           // Changed on another device while this phone was offline: theirs stands, and this screen shows it.
           if (res.conflict) {
             const c = res.conflict;
@@ -741,12 +769,21 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
   // connection dropped): on the screen as tapped, with the values they were ticked with, and sent
   // again. On opening (before the finish check below) and whenever the connection comes back.
   function resendPending() {
-    for (const [key, tick] of Object.entries(readPending(store(), data.id))) {
+    // In set order, so a set added here and the one added after it come back in turn.
+    const ticks = Object.entries(readPending(store(), data.id)).sort(([a], [b]) => Number(a.split(":")[1]) - Number(b.split(":")[1]));
+    for (const [key, tick] of ticks) {
       const [aweId, n] = key.split(":");
       const setNumber = Number(n);
-      const list = setsRef.current[aweId];
-      const s = list?.find((x) => x.setNumber === setNumber);
-      if (!list || !s) continue;
+      let list = setsRef.current[aweId];
+      const ex = data.exercises.find((e) => e.aweId === aweId);
+      if (!list || !ex || !Number.isInteger(setNumber) || setNumber < 1) continue;
+      // A set added on this phone (Add set) is past the list the page was given: grow the list to it, as Add set does.
+      if (setNumber > list.length) {
+        list = growTo(list, setNumber, { reps: ex.repMin, implements: ex.implements });
+        apply({ ...setsRef.current, [aweId]: list });
+      }
+      const s = list.find((x) => x.setNumber === setNumber);
+      if (!s) continue;
       const serverHasIt = serverDone.current.has(key) ? serverDone.current.get(key) === tick.done && !!s.setLogId : s.done === tick.done && !!s.setLogId;
       if (serverHasIt) {
         clearPending(store(), data.id, key, tick.done);
@@ -756,7 +793,7 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
       if (s.done !== tick.done) {
         apply({
           ...setsRef.current,
-          [aweId]: list.map((x) => (x.setNumber === setNumber ? { ...x, done: tick.done, weight: tick.weight !== undefined ? tick.weight : x.weight, reps: tick.reps !== undefined ? tick.reps : x.reps, implements: tick.implements !== undefined ? tick.implements : x.implements } : x)),
+          [aweId]: (list as LoggerSet[]).map((x) => (x.setNumber === setNumber ? { ...x, done: tick.done, weight: tick.weight !== undefined ? tick.weight : x.weight, reps: tick.reps !== undefined ? tick.reps : x.reps, implements: tick.implements !== undefined ? tick.implements : x.implements } : x)),
         });
       }
       replay.current.add(key); // sent again after a reload or a dropped connection
@@ -777,6 +814,7 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
   useEffect(() => {
     const t = setTimeout(() => {
       resendPending();
+      land();
       // A finish queued while offline, and the page opened again (or the app reloaded on reconnect): send it.
       if (queuedFinish(store(), data.id) && navigator.onLine) queue.current.then(() => finishRef.current());
     }, 0);
@@ -791,18 +829,18 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
   }, []);
   function addSet(ex: LoggerExercise) {
     const list = setsRef.current[ex.aweId] ?? ex.sets;
-    const last = list[list.length - 1];
-    apply({
-      ...setsRef.current,
-      [ex.aweId]: [...list, { setNumber: list.length + 1, weight: last?.weight ?? null, reps: last?.reps ?? ex.repMin, done: false, setLogId: null, implements: last ? last.implements : ex.implements }],
-    });
+    apply({ ...setsRef.current, [ex.aweId]: growTo(list, list.length + 1, { reps: ex.repMin, implements: ex.implements }) });
   }
 
   function finish() {
     const loggedNow = () => data.exercises.some((e) => (setsRef.current[e.aweId] ?? e.sets).some((x) => x.done));
     // The finished screen shows at once, from what is on the phone; the saves and the finish go on behind it. If the
     // finish doesn't go through, it goes back to the logger with a message. (Waiting for them first took up to 2 s.)
-    const localMinutes = Math.max(1, Math.round((Date.now() - startedAt.current) / 60000));
+    // Minutes from the session's stored start to this tap (lib/sessions/started-at). With no start yet (the first save hasn't
+    // answered), 0: the finished screen leaves the length out, and the server counts from its own record.
+    const tap = Date.now();
+    const minutesAt = () => (startedAtRef.current ? minutesBetween(startedAtRef.current, tap) : 0);
+    const localMinutes = minutesAt();
     if (loggedNow()) {
       setRest(null);
       setSummary({ minutes: localMinutes });
@@ -814,10 +852,11 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
         // Everything logged, or finished early with at least one set logged.
         if (!loggedNow()) return void setSummary(null);
         const res = await sendFinish({
-          send: (m) => actions.finishWorkout({ assignedWorkoutId: data.id, durationMin: data.status === "LOGGED" ? undefined : m }),
+          send: (m) => actions.finishWorkout({ assignedWorkoutId: data.id, durationMin: data.status === "LOGGED" || m <= 0 ? undefined : m }),
           storage: store(),
           workoutId: data.id,
-          minutes: localMinutes,
+          // The saves above may have brought the start.
+          minutes: minutesAt(),
           isOffline: isNetworkError,
         });
         if (res.kind === "done") {
@@ -877,6 +916,50 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
       })),
     [exercises]
   );
+  // ── Where it opens ──────────────────────────────────────────────────────
+  // Once the server's sets and the ticks kept on the phone are in (and again if the fresh read changes them), the card with
+  // the first set not done in this session's order opens, and when the session has begun the screen goes to that set. Worked
+  // out from what is on screen: nothing more is stored. Not once the athlete has touched or scrolled anything.
+  const [landing, setLanding] = useState(0);
+  const land = () => {
+    if (!acted.current) setLanding((n) => n + 1);
+  };
+  useEffect(() => {
+    const mark = () => (acted.current = true);
+    const opts = { capture: true, passive: true, once: true } as const;
+    for (const t of ["pointerdown", "wheel", "keydown"] as const) window.addEventListener(t, mark, opts);
+    return () => {
+      for (const t of ["pointerdown", "wheel", "keydown"] as const) window.removeEventListener(t, mark, opts);
+    };
+  }, []);
+  useEffect(() => {
+    if (!landing || acted.current || data.status === "LOGGED") return;
+    const groups: Array<Array<{ id: string; done: boolean[] }>> = [];
+    let lastKey = "";
+    for (const b of blocks)
+      for (const { ex } of b.items) {
+        const g = groupOf(order, ex.aweId);
+        const key = g.length > 1 ? g.join(",") : ex.aweId;
+        const item = { id: ex.aweId, done: (setsRef.current[ex.aweId] ?? ex.sets).map((x) => x.done) };
+        if (key === lastKey && groups.length) groups[groups.length - 1].push(item);
+        else groups.push([item]);
+        lastKey = key;
+      }
+    const target = firstUndone(groups);
+    if (!target) return;
+    setOpen(new Set([target.id]));
+    if (!groups.some((g) => g.some((e) => e.done.some(Boolean)))) return; // nothing logged yet: the top of the page is the place
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const tick = document.querySelector<HTMLElement>(`section[data-exercise="${target.id}"] button[aria-label="Mark set ${target.setNumber} done"]`);
+        (tick?.closest("li") ?? tick)?.scrollIntoView({ block: "center", behavior: "instant" });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+    // Only when asked to land (the screen's state at that moment is what counts).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landing]);
+
   const swapping = picker?.mode === "swap" ? data.exercises.find((e) => e.aweId === picker.aweId) ?? null : null;
 
   const wb = workoutBulk(data.exercises.map((e) => listOf(e).map((x) => x.done)));
@@ -901,7 +984,8 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     return () => cancelAnimationFrame(id);
   }, [restStartedAt]);
   const restLeft = rest ? (rest.endsAt - now) / 1000 : 0;
-  const elapsed = (now - startedAt.current) / 1000;
+  // The running time: now minus the stored start. Nothing before the first set is saved.
+  const elapsed = startedAt ? formatElapsed(elapsedMs(startedAt, now)) : null;
 
 
   // ── Done ──────────────────────────────────────────────────────────────────
@@ -981,7 +1065,13 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
             <span className="min-w-0">
               <span className="block font-display text-[22px] leading-[1.15] text-ink [overflow-wrap:anywhere]">{data.name}</span>
               <span className="tnum block truncate text-xs text-ink-mute">
-                {doneCount}/{totalCount} sets{data.status === "LOGGED" ? " · logged" : ` · ${clock(elapsed)}`} · Week {data.week}
+                {doneCount}/{totalCount} sets{data.status === "LOGGED" ? " · logged" : elapsed ? " · " : ""}
+                {data.status !== "LOGGED" && elapsed && (
+                  <span suppressHydrationWarning data-testid="logger-clock">
+                    {elapsed}
+                  </span>
+                )}{" "}
+                · Week {data.week}
                 {data.deloadWeek ? " · Lighter week" : ""}
               </span>
             </span>

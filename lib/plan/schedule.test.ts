@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { planSchedule, type ScheduledWorkout } from "./schedule";
+import { planSchedule, startedToday, type ScheduledWorkout } from "./schedule";
 import { calendarWeek, mondayOf, openingMonday, weekGrid } from "./week-grid";
 import { weekChips, weekCount } from "@/lib/coach/week";
 import { summarizePlan } from "./summary";
@@ -160,6 +160,66 @@ describe("the day rule: done today, ahead, skipped, off-plan, finished", () => {
     const s = planSchedule(l, TODAY, NY);
     expect([s.next, s.shift, s.currentWeek]).toEqual([null, 0, 4]);
     expect(s.dayOf.get(id(4, 4))).toBe("2026-12-17");
+  });
+});
+
+describe("in progress: an unfinished session started today (Resume)", () => {
+  it("started today on up next: it is in progress", () => {
+    const l = set(scenario(), id(1, 5), { draftAt: "2026-11-30T14:00:00.000Z", startedAt: "2026-11-30T14:00:00.000Z" });
+    expect(planSchedule(l, TODAY, NY).inProgress?.id).toBe(id(1, 5));
+  });
+  it("out of plan order: a later workout started today is in progress, and up next stays where it was", () => {
+    const l = set(scenario(), id(2, 4), { draftAt: "2026-11-30T15:00:00.000Z", startedAt: "2026-11-30T15:00:00.000Z" });
+    const s = planSchedule(l, TODAY, NY);
+    expect(s.inProgress?.id).toBe(id(2, 4));
+    expect(s.next?.id).toBe(id(1, 5));
+  });
+  it("a stale draft from an earlier day (the 11/23 one) is unfinished, never in progress", () => {
+    const l = set(scenario(), id(3, 1), { startedAt: "2026-11-23T17:00:00.000Z" });
+    const s = planSchedule(l, TODAY, NY);
+    expect(s.inProgress).toBeNull();
+    expect(s.unfinishedOn.get(id(3, 1))).toBe("2026-11-23");
+  });
+  it("the day is the athlete's: 23:30 in New York is still today there (04:30 UTC the next day)", () => {
+    const late = "2026-12-01T04:30:00.000Z"; // 23:30 on Mon 11/30 in New York
+    const l = set(scenario(), id(1, 5), { startedAt: late });
+    expect(planSchedule(l, TODAY, NY).inProgress?.id).toBe(id(1, 5));
+    // In UTC it is already Tuesday: not today's.
+    expect(planSchedule(l, TODAY, "UTC").inProgress).toBeNull();
+    // And yesterday at 23:30 in New York is not today.
+    expect(startedToday("2026-11-30T04:30:00.000Z", TODAY, NY)).toBe(false);
+    expect(startedToday(late, TODAY, NY)).toBe(true);
+  });
+  it("a finished or skipped workout is never in progress; two started today, the later one", () => {
+    const at = "2026-11-30T14:00:00.000Z";
+    expect(planSchedule(set(scenario(), id(1, 5), { startedAt: at, status: "LOGGED", sessionAt: at }), TODAY, NY).inProgress).toBeNull();
+    expect(planSchedule(set(scenario(), id(1, 5), { startedAt: at, status: "SKIPPED" }), TODAY, NY).inProgress).toBeNull();
+    let l = set(scenario(), id(1, 5), { startedAt: at });
+    l = set(l, id(2, 2), { startedAt: "2026-11-30T16:00:00.000Z" });
+    expect(planSchedule(l, TODAY, NY).inProgress?.id).toBe(id(2, 2));
+  });
+  it("no start, no junk: nothing in progress", () => {
+    expect(planSchedule(scenario(), TODAY, NY).inProgress).toBeNull();
+    expect(startedToday("not a date", TODAY, NY)).toBe(false);
+    expect(startedToday(null, TODAY, NY)).toBe(false);
+  });
+  it("Today's card follows it: Resume for the workout in progress, Up next after one done today, else Start", () => {
+    const today = readFileSync(new URL("../../components/athlete/TodayScreen.tsx", import.meta.url), "utf8");
+    expect(today).toContain("const inProgress = schedule?.inProgress ?? null;");
+    expect(today).toContain('const heroState = inProgress ? "resume" : doneToday.length > 0 ? "upNext" : "start";');
+    expect(today).toContain("startedAt={inProgress?.startedAt ?? null}");
+    // + Log's Continue and opening the app use the same rule on the server.
+    const inProg = readFileSync(new URL("../sessions/in-progress.ts", import.meta.url), "utf8");
+    expect(inProg).toContain("startedToday(startedAtOf(r), today, timeZone)");
+    // + Log offers today's session first, then (as before) the newest unfinished one from any day; opening the app never does.
+    const log = readFileSync(new URL("../actions/athlete.ts", import.meta.url), "utf8");
+    const fn = log.slice(log.indexOf("export async function logOptions"), log.indexOf("export async function offPlanSessionsBetween"));
+    expect(fn.indexOf("await sessionInProgress(clientId,")).toBeGreaterThan(-1);
+    expect(fn.indexOf("await sessionInProgress(clientId,")).toBeLessThan(fn.indexOf("prisma.workoutLog.findFirst"));
+    expect(fn).toContain('where: { clientId, completedAt: null, assignedWorkoutId: { not: null }, sets: { some: {} }, assignedWorkout: { status: { not: "SKIPPED" } } },');
+    const launch = readFileSync(new URL("../sessions/launch.ts", import.meta.url), "utf8");
+    expect(launch).toContain("await sessionInProgress(clientId, timeZone, now)");
+    expect(launch).not.toContain("prisma.workoutLog");
   });
 });
 

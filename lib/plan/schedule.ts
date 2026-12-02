@@ -13,6 +13,9 @@
  * - A finished workout is drawn on the day it was done, in the athlete's timezone. A skipped one isn't drawn.
  * - A started, unfinished session doesn't count as done and doesn't block up next: its workout keeps its place in plan
  *   order, and the session is shown as unfinished on the day it was started.
+ * - In progress: a workout not yet done whose unfinished session was started today (in the athlete's timezone), whatever
+ *   its place in plan order. Today offers Resume for it. One started on an earlier day is only unfinished (the calendar's
+ *   Continue), never in progress. Two started today: the later one.
  * - Only plan workouts count. Sessions that aren't one (the prompt box, a walk, an import) never move anything.
  *
  * Days are "yyyy-mm-dd" strings. A scheduled date is stored as midnight UTC, so its first ten characters are its day.
@@ -34,6 +37,8 @@ export type ScheduledWorkout = {
   sessionAt?: string | null;
   /** When a session for it was started and not finished (an ISO instant). */
   draftAt?: string | null;
+  /** That unfinished session's stored start (lib/sessions/started-at), an ISO instant. */
+  startedAt?: string | null;
 };
 
 export type PlanSchedule<T> = {
@@ -50,7 +55,16 @@ export type PlanSchedule<T> = {
   dayOf: Map<string, string>;
   /** The day an unfinished session was started, by workout. */
   unfinishedOn: Map<string, string>;
+  /** The workout whose unfinished session was started today (Resume), or null. */
+  inProgress: T | null;
 };
+
+/** Started today in the athlete's timezone: the rule for "in progress" (Today's Resume, + Log's Continue, opening the app). */
+export function startedToday(startedAt: string | Date | null | undefined, today: string, timeZone: string): boolean {
+  if (!startedAt) return false;
+  const d = typeof startedAt === "string" ? new Date(startedAt) : startedAt;
+  return Number.isFinite(d.getTime()) && localDay(d, timeZone) === today;
+}
 
 const DAY_MS = 86_400_000;
 const time = (day: string) => Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10));
@@ -75,6 +89,7 @@ export function planSchedule<T extends ScheduledWorkout>(workouts: T[], today: s
 
   const dayOf = new Map<string, string>();
   const unfinishedOn = new Map<string, string>();
+  let inProgress: T | null = null;
   for (const w of workouts) {
     if (w.status === "SKIPPED") continue;
     if (w.status === "LOGGED") {
@@ -84,6 +99,7 @@ export function planSchedule<T extends ScheduledWorkout>(workouts: T[], today: s
     const moved = plus(w.date.slice(0, 10), shift);
     dayOf.set(w.id, moved < floor ? floor : moved);
     if (w.draftAt) unfinishedOn.set(w.id, localDay(new Date(w.draftAt), timeZone));
+    if (startedToday(w.startedAt, today, timeZone) && (!inProgress || Date.parse(w.startedAt!) > Date.parse(inProgress.startedAt!))) inProgress = w;
   }
-  return { next, currentWeek: next?.week ?? totalWeeks, totalWeeks, shift, doneToday, dayOf, unfinishedOn };
+  return { next, currentWeek: next?.week ?? totalWeeks, totalWeeks, shift, doneToday, dayOf, unfinishedOn, inProgress };
 }

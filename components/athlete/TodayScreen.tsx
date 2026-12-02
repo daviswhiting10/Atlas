@@ -5,7 +5,7 @@ import type { PlanOverview } from "@/lib/plan/overview";
 import { BLOCK_WEEKS } from "@/lib/plan/generator";
 import { PendingPlan } from "@/components/athlete/PendingPlan";
 import { EmptyStart } from "@/components/athlete/EmptyStart";
-import { PendingLink } from "@/components/nav/PendingLink";
+import { TodayHero } from "@/components/athlete/TodayHero";
 import { NoPlanCard } from "@/components/athlete/NoPlanCard";
 import { todayEmptyState } from "@/lib/athlete/empty-state";
 import { RefreshWhileEmpty } from "@/components/athlete/RefreshWhileEmpty";
@@ -57,10 +57,14 @@ export function TodayScreen({
   const next = schedule?.next ?? null;
   const currentWeek = schedule?.currentWeek ?? 1;
   const doneToday = schedule?.doneToday ?? [];
+  // A session started today and not finished (any workout, not only up next): the card is that workout, with Resume.
+  const inProgress = schedule?.inProgress ?? null;
+  const hero = inProgress ?? next;
+  const heroState = inProgress ? "resume" : doneToday.length > 0 ? "upNext" : "start";
   const empty = todayEmptyState({ hasPlan: !!plan, selfServe: athlete.selfServe, isCoach: athlete.isCoach, isGuest: athlete.isGuest });
   // The real Today (it has the + Log button) shows two doors: the plan workout, and "Something else". The demo keeps one.
   const doors = !!log && plan != null && next != null;
-  const lighterWeek = plan != null && plan.lighterWeeks && next != null && next.week % BLOCK_WEEKS === 0;
+  const lighterWeek = plan != null && plan.lighterWeeks && hero != null && hero.week % BLOCK_WEEKS === 0;
   // This week, at a glance: the plan's workouts for the week, done or not. Shown once one is done (never a row of zeros).
   const week = plan ? plan.workouts.filter((w) => w.week === currentWeek && w.status !== "SKIPPED") : [];
   const done = week.filter((w) => w.status === "LOGGED").length;
@@ -99,17 +103,18 @@ export function TodayScreen({
             </p>
           ))}
           <section className={doors ? "rise rounded-2xl border border-line p-4" : "rise"}>
-            <p className={label}>
-              {doneToday.length > 0 ? "Up next · " : ""}Week {next.week}
-              {lighterWeek ? " · Lighter week" : ""}
-            </p>
-            <h2 className="mt-3 text-[40px] font-semibold leading-none tracking-[-0.04em] text-ink [overflow-wrap:anywhere]">{next.name}</h2>
-            <p className="mt-3 text-[15px] text-ink-mute">
-              {next.exercises.length} exercises · {next.estMinutes} min
-            </p>
-            <PendingLink href={`${base}/workouts/${next.id}`} pending="Starting…" className="press mt-8 flex h-14 w-full items-center justify-center rounded-2xl bg-dusk-button text-[15px] font-semibold text-dusk-button-text hover:bg-dusk-button/90 sm:max-w-sm">
-              Start
-            </PendingLink>
+            {hero && (
+              <TodayHero
+                state={heroState}
+                workout={{ id: hero.id, name: hero.name, week: hero.week, exerciseCount: hero.exercises.length, estMinutes: hero.estMinutes }}
+                lighterWeek={lighterWeek}
+                startedAt={inProgress?.startedAt ?? null}
+                setsDone={inProgress ? (inProgress.setsDone ?? 0) : undefined}
+                setsTotal={inProgress ? Math.max(inProgress.setsDone ?? 0, inProgress.exercises.reduce((n, e) => n + e.sets, 0)) : undefined}
+                base={base}
+                now={Date.now()}
+              />
+            )}
             {!doors && prompt && <div className="mt-3">{prompt}</div>}
             {!doors && (
               <Link href={`${base}/workouts/new`} className="press mt-1 flex min-h-11 w-full items-center justify-center text-[15px] text-ink-soft hover:text-ink sm:max-w-sm">

@@ -11,6 +11,7 @@ import { planSchedule } from "./schedule";
 import { readWeekNotes, type WeekNote } from "./week-notes";
 import { prisma } from "@/lib/db/client";
 import { planWorkoutStatus } from "@/lib/sessions/status";
+import { STARTED_AT_SELECT, startedAtOf } from "@/lib/sessions/started-at";
 import { displayName } from "./catalog";
 import { durationRange } from "@/lib/sessions/duration";
 import { generatePlan, normalizePrefs, type Prefs } from "./generator";
@@ -35,6 +36,10 @@ export type WorkoutSummary = {
   sessionAt?: string | null;
   /** When a session for it was started and not finished (an ISO instant): the Plan calendar shows it as unfinished on that day. */
   draftAt?: string | null;
+  /** That unfinished session's stored start (lib/sessions/started-at): Today's Resume runs from it. */
+  startedAt?: string | null;
+  /** Sets ticked in that unfinished session. */
+  setsDone?: number;
   name: string;
   /** Its place in the plan (lib/plan/plan-order). */
   order: number;
@@ -165,7 +170,7 @@ export async function loadPlanOverview({
           scheduledDate: true,
           order: true,
           status: true,
-          workoutLog: { select: { id: true, completedAt: true, date: true, clientNotes: true, _count: { select: { sets: true } } } },
+          workoutLog: { select: { id: true, completedAt: true, date: true, clientNotes: true, ...STARTED_AT_SELECT, _count: { select: { sets: { where: { completed: true } } } } } },
           notes: true,
           exercises: {
             orderBy: { order: "asc" },
@@ -191,8 +196,10 @@ export async function loadPlanOverview({
     id: w.id,
     logId: w.workoutLog?.completedAt ? w.workoutLog.id : null,
     sessionAt: w.workoutLog?.completedAt ? w.workoutLog.date.toISOString() : null,
-    // Started and left with sets in it (what + Log offers to continue).
+    // Started and left with a set ticked in it (the calendar's Continue; started today, Today's Resume).
     draftAt: w.workoutLog && !w.workoutLog.completedAt && w.workoutLog._count.sets > 0 ? w.workoutLog.date.toISOString() : null,
+    startedAt: w.workoutLog && !w.workoutLog.completedAt && w.workoutLog._count.sets > 0 ? startedAtOf(w.workoutLog).toISOString() : null,
+    setsDone: w.workoutLog && !w.workoutLog.completedAt ? w.workoutLog._count.sets : 0,
     name: w.name,
     order: w.order,
     week: weekOf(w.scheduledDate.getTime(), start),

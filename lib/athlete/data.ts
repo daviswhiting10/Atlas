@@ -34,6 +34,7 @@ import type { HistoryCalendar } from "@/lib/history/calendar";
 import { timedHasLoad, timedKind, type TimedKind } from "@/lib/plan/timed";
 import { needsWeight } from "@/lib/sessions/check-all";
 import { isTimedSet, setVolume } from "@/lib/sessions/volume";
+import { STARTED_AT_SELECT, startedAtOf } from "@/lib/sessions/started-at";
 import { lastImplements, startImplements, type Bells } from "@/lib/exercises/implements";
 
 /** Upper bound on sets per exercise in one workout. */
@@ -390,6 +391,8 @@ export type LoggerData = {
   status: WorkoutSummary["status"];
   note: string | null;
   workoutLogId: string | null;
+  /** When the session started (its stored start, lib/sessions/started-at), an ISO instant; null before its first set is saved. */
+  startedAt?: string | null;
   /** The athlete's own note on this session (shown on Session complete), if they wrote one. */
   myNote?: string | null;
   /** The coach's note on the session, when they wrote one (shown above the athlete's own). */
@@ -458,6 +461,7 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
         select: {
           id: true,
           completedAt: true,
+          ...STARTED_AT_SELECT,
           sets: {
             orderBy: { setNumber: "asc" },
             select: { id: true, assignedWorkoutExerciseId: true, exerciseId: true, setNumber: true, weight: true, reps: true, completed: true, implements: true },
@@ -618,6 +622,7 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
     status: planWorkoutStatus(workout.status, workout.workoutLog),
     note: workout.notes,
     workoutLogId: workout.workoutLog?.id ?? null,
+    startedAt: workout.workoutLog ? startedAtOf(workout.workoutLog).toISOString() : null,
     myNote,
     coachNote,
     deloadWeek,

@@ -14,8 +14,9 @@ describe("a link to a slow page answers the tap at once", () => {
     expect(link).toContain("8000");
   });
   it("Today's Start uses it", () => {
-    const today = read("components/athlete/TodayScreen.tsx");
-    expect(today).toContain('pending="Starting…"');
-    expect(today).toContain("<PendingLink href={`${base}/workouts/${next.id}`}");
+    // Today's card is components/athlete/TodayHero (Start, and Resume while a session is in progress).
+    const hero = read("components/athlete/TodayHero.tsx");
+    expect(hero).toContain('<PendingLink href={href} pending="Starting…"');
+    expect(hero).toContain('<PendingLink href={href} pending="Opening…"');
   });
 });

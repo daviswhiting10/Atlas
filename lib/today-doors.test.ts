@@ -12,7 +12,11 @@ describe("Today's two doors", () => {
     expect(today).toContain("Log another workout");
   });
   it("Start is still a single link to the workout", () => {
-    expect(today).toMatch(/href=\{`\$\{base\}\/workouts\/\$\{next\.id\}`\}[^>]*>[\s\S]*?Start[\s\S]*?<\/Link>/);
+    // The card is components/athlete/TodayHero: Start (or Resume) is one link to the workout it is given.
+    const hero = read("components/athlete/TodayHero.tsx");
+    expect(hero).toContain("const href = `${base}/workouts/${workout.id}`;");
+    expect(hero).toMatch(/<PendingLink href=\{href\} pending="Starting…"[^>]*>\s*Start\s*<\/PendingLink>/);
+    expect(today).toContain("workout={{ id: hero.id,");
   });
   it("Walk, Run and Bike open the cardio sheet on that type; Lift goes to the logger; the prompt box stays", () => {
     for (const k of ["WALK", "RUN", "BIKE"]) expect(door).toContain(`cardio("${k}"`);

@@ -22,6 +22,8 @@ import { checkSessionMilestones } from "@/lib/progress/milestones";
 import { MAX_SETS, TZ_COOKIE, getLoggerData, getProgress, type LoggerSet } from "@/lib/athlete/data";
 import { cookies } from "next/headers";
 import { safeTimeZone } from "@/lib/athlete/sessions";
+import { MAX_SESSION_MIN, STARTED_AT_SELECT, finishMinutes, startedAtOf } from "@/lib/sessions/started-at";
+import { sessionInProgress } from "@/lib/sessions/in-progress";
 import { moveSessionDate } from "@/lib/sessions/move-date";
 import type { SessionPoint } from "@/lib/plan/overload";
 import { toMetres } from "@/lib/cardio";
@@ -84,8 +86,11 @@ function refresh() {
   revalidatePath("/progress");
 }
 
-/** Save (or update) one set. Creates today's workout log on the first set. */
-export async function saveSet(raw: z.input<typeof SaveSetInput>): Promise<{ workoutLogId: string; setLogId: string; conflict?: ServerSetState }> {
+/**
+ * Save (or update) one set. Creates today's workout log on the first set; its creation is the session's stored start
+ * (lib/sessions/started-at), returned with every save so the logger's clock runs from it.
+ */
+export async function saveSet(raw: z.input<typeof SaveSetInput>): Promise<{ workoutLogId: string; setLogId: string; startedAt: string; conflict?: ServerSetState }> {
   const { clientId } = await requireAthlete();
   const input = SaveSetInput.parse(raw);
 
@@ -102,10 +107,11 @@ export async function saveSet(raw: z.input<typeof SaveSetInput>): Promise<{ work
   const findLog = () =>
     prisma.workoutLog.findUnique({
       where: { assignedWorkoutId: input.assignedWorkoutId },
-      select: { id: true, clientId: true },
+      select: { id: true, clientId: true, ...STARTED_AT_SELECT },
     });
+  const found = await findLog();
   const log =
-    (await findLog()) ??
+    found ??
     (await prisma.workoutLog
       .create({
         data: {
@@ -114,11 +120,14 @@ export async function saveSet(raw: z.input<typeof SaveSetInput>): Promise<{ work
           source: planSessionSource(awe.assignedWorkout.programAssignment.sourceProgram),
           date: new Date(),
         },
-        select: { id: true, clientId: true },
+        select: { id: true, clientId: true, ...STARTED_AT_SELECT },
       })
       // Two tabs logging the first set at once: the loser of the race reuses the winner's log.
       .catch(() => findLog()));
   if (!log || log.clientId !== clientId) throw new Error("Workout not found");
+  const startedAt = startedAtOf(log).toISOString();
+  // The first set started the session: Today and Plan now show it in progress (and the app's copies of them are dropped).
+  if (!found) refresh();
 
   const data = {
     weight: clean(input.weight, 1000),
@@ -135,7 +144,7 @@ export async function saveSet(raw: z.input<typeof SaveSetInput>): Promise<{ work
 
   // A save replayed after being offline: if another device changed this set meanwhile, keep theirs and say so.
   if (input.expectDone !== undefined && existing && replayConflict(input.expectDone, existing)) {
-    return { workoutLogId: log.id, setLogId: existing.id, conflict: { done: existing.completed, weight: existing.weight == null ? null : Number(existing.weight), reps: existing.reps } };
+    return { workoutLogId: log.id, setLogId: existing.id, startedAt, conflict: { done: existing.completed, weight: existing.weight == null ? null : Number(existing.weight), reps: existing.reps } };
   }
 
   const setLogId = existing
@@ -154,7 +163,7 @@ export async function saveSet(raw: z.input<typeof SaveSetInput>): Promise<{ work
         })
       ).id;
 
-  return { workoutLogId: log.id, setLogId };
+  return { workoutLogId: log.id, setLogId, startedAt };
 }
 
 /**
@@ -231,15 +240,18 @@ export async function finishWorkout(raw: { assignedWorkoutId: string; durationMi
   const input = WorkoutRef.extend({ durationMin: z.number().optional() }).parse(raw);
   const workout = await prisma.assignedWorkout.findFirst({
     where: { id: input.assignedWorkoutId, programAssignment: { clientId } },
-    select: { id: true, workoutLog: { select: { id: true, completedAt: true, sets: { where: { completed: true }, select: { id: true }, take: 1 } } } },
+    select: { id: true, workoutLog: { select: { id: true, completedAt: true, ...STARTED_AT_SELECT, sets: { where: { completed: true }, select: { id: true }, take: 1 } } } },
   });
   if (!workout) throw new Error("Workout not found");
   if (!workout.workoutLog || workout.workoutLog.sets.length === 0) throw new Error("Log at least one set first");
 
-  const duration = clean(input.durationMin ?? null, 600);
+  // The first finish stores the length: the phone's minutes from the stored start to the tap, checked against the server's
+  // own clock (lib/sessions/started-at finishMinutes). Saving a finished session again sends none and keeps its length.
+  const first = workout.workoutLog.completedAt == null;
+  const duration = first ? finishMinutes(input.durationMin, startedAtOf(workout.workoutLog), new Date()) : clean(input.durationMin ?? null, MAX_SESSION_MIN);
   await prisma.$transaction([
     // They finished it (first finish only: saving it again later doesn't change who finished it).
-    ...(workout.workoutLog.completedAt == null ? [prisma.assignedWorkout.update({ where: { id: workout.id }, data: { loggedBy: "CLIENT" as const } })] : []),
+    ...(first ? [prisma.assignedWorkout.update({ where: { id: workout.id }, data: { loggedBy: "CLIENT" as const } })] : []),
     prisma.workoutLog.update({
       where: { id: workout.workoutLog.id },
       // Done is the session's to say. Saving changes later keeps when it was first finished.
@@ -644,17 +656,21 @@ export async function reassignSlots(workoutLogId: string): Promise<Array<{ week:
 }
 
 /**
- * What the Log button on Today can offer right now: a plan session that was started and not finished (to continue). Own data
- * only. (The running challenge is known to the page already.)
+ * What the Log button on Today can offer right now: a plan session that was started and not finished, to continue. The one
+ * started today first (the same rule as Today's Resume and opening the app); failing that, the newest unfinished plan
+ * session from any day, as before, even one on a plan that has since been replaced. Own data only. (The running challenge
+ * is known to the page already.)
  */
 export async function logOptions(): Promise<{ inProgress: { id: string; name: string } | null }> {
   const { clientId } = await requireAthlete();
-  const open = await prisma.workoutLog.findFirst({
+  const today = await sessionInProgress(clientId, safeTimeZone(cookies().get(TZ_COOKIE)?.value));
+  if (today) return { inProgress: { id: today.id, name: today.name } };
+  const older = await prisma.workoutLog.findFirst({
     where: { clientId, completedAt: null, assignedWorkoutId: { not: null }, sets: { some: {} }, assignedWorkout: { status: { not: "SKIPPED" } } },
     orderBy: { date: "desc" },
     select: { assignedWorkoutId: true, assignedWorkout: { select: { name: true } } },
   });
-  return { inProgress: open?.assignedWorkoutId ? { id: open.assignedWorkoutId, name: open.assignedWorkout?.name ?? "Workout" } : null };
+  return { inProgress: older?.assignedWorkoutId ? { id: older.assignedWorkoutId, name: older.assignedWorkout?.name ?? "Workout" } : null };
 }
 
 /**

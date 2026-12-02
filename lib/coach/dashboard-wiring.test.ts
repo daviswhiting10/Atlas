@@ -6,7 +6,7 @@ const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url),
 describe("the Dashboard is the coach's landing, and Roster stays a tab", () => {
   it("each side's home, the sign-in redirect and the nav", () => {
     expect(read("lib/mode.ts")).toContain('coach: "/dashboard"');
-    expect(read("lib/auth/route-policy.ts")).toContain('isAthlete ? "/today" : "/dashboard"');
+    expect(read("lib/auth/route-policy.ts")).toContain('role === "CLIENT" ? "/today" : "/dashboard"');
     const nav = read("components/coach/CoachNav.tsx");
     expect(nav.indexOf('href: "/dashboard"')).toBeLessThan(nav.indexOf('href: "/log"'));
     expect(nav).toContain('href: "/clients", label: "Roster"');

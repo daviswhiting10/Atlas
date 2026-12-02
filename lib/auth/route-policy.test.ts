@@ -34,9 +34,27 @@ describe("decide: signed in", () => {
   it("lets either role read the shared pages", () => {
     for (const u of [coach, athlete]) for (const p of ["/forgot-password", "/reset-password", "/error", "/agents", "/invite", "/api/invite/continue", "/welcome", "/tour"]) expect(decide(p, u)).toEqual(next);
   });
-  it("sends the marketing and sign-in pages home", () => {
+  it("sends the sign-in pages home", () => {
     expect(decide("/login", coach)).toEqual(go("/dashboard"));
-    expect(decide("/", athlete)).toEqual(go("/today"));
+    expect(decide("/login", athlete)).toEqual(go("/today"));
+  });
+  it("opening the app (\"/\") goes through /launch, which either role may open; nothing else does", () => {
+    expect(decide("/", athlete)).toEqual(go("/launch"));
+    expect(decide("/", coach)).toEqual(go("/launch"));
+    expect(decide("/launch", athlete)).toEqual(next);
+    expect(decide("/launch", coach)).toEqual(next);
+    // Deep links open themselves: only "/" itself is sent to /launch.
+    for (const p of ["/today", "/workouts/abc", "/plan", "/dashboard", "/clients/abc"]) expect(decide(p, coach)).not.toEqual(go("/launch"));
+    for (const p of ["/today", "/workouts/abc", "/plan"]) expect(decide(p, athlete)).toEqual(next);
+  });
+  it("a guest (the demo, trying the app) goes home from \"/\" as before, and never through /launch", () => {
+    const guest = { ...athlete, guest: true };
+    expect(decide("/", guest)).toEqual(go("/today"));
+    expect(decide("/launch", guest)).toEqual(go("/today"));
+  });
+  it("signed out, /launch is the sign-in page; the set-password step comes first", () => {
+    expect(decide("/launch", null)).toEqual(go("/login"));
+    expect(decide("/launch", { ...athlete, needsPassword: true })).toEqual(go("/set-password"));
   });
   it("sends a signed-in visitor on the coach sign-up home, whatever the role", () => {
     expect(decide("/start/coach", coach)).toEqual(go("/dashboard"));
