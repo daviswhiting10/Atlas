@@ -13,6 +13,8 @@ import { SomethingElse } from "@/components/athlete/SomethingElse";
 import { WeekNoteCard } from "@/components/plan/WeekNoteCard";
 import { noteForWeek } from "@/lib/plan/week-notes";
 import { planSchedule } from "@/lib/plan/schedule";
+import { switchChoices } from "@/lib/plan/switch";
+import type { SwitchRow } from "@/components/athlete/DifferentWorkout";
 import { localDay } from "@/lib/athlete/sessions";
 
 const label = "text-[13px] font-semibold uppercase tracking-[0.1em] text-ink-mute";
@@ -61,6 +63,22 @@ export function TodayScreen({
   const inProgress = schedule?.inProgress ?? null;
   const hero = inProgress ?? next;
   const heroState = inProgress ? "resume" : doneToday.length > 0 ? "upNext" : "start";
+  // "Do a different workout": the plan's other workouts still to do, on the days the day rule draws them. Only where logging
+  // is (the real Today, not the demo). Nothing moves: the one skipped stays up next.
+  const switchRows: SwitchRow[] =
+    plan && schedule && log
+      ? switchChoices(plan.workouts, schedule).map((c) => ({
+          id: c.id,
+          week: c.week,
+          dayLabel: `Day ${c.day}`,
+          name: c.name,
+          drawnDay: c.drawnDay,
+          isUpNext: false,
+          lighterWeek: c.deload,
+          unfinished: c.unfinishedOn != null,
+          href: `${base}/workouts/${c.id}`,
+        }))
+      : [];
   const empty = todayEmptyState({ hasPlan: !!plan, selfServe: athlete.selfServe, isCoach: athlete.isCoach, isGuest: athlete.isGuest });
   // The real Today (it has the + Log button) shows two doors: the plan workout, and "Something else". The demo keeps one.
   const doors = !!log && plan != null && next != null;
@@ -111,6 +129,7 @@ export function TodayScreen({
                 startedAt={inProgress?.startedAt ?? null}
                 setsDone={inProgress ? (inProgress.setsDone ?? 0) : undefined}
                 setsTotal={inProgress ? Math.max(inProgress.setsDone ?? 0, inProgress.exercises.reduce((n, e) => n + e.sets, 0)) : undefined}
+                switchRows={switchRows}
                 base={base}
                 now={Date.now()}
               />
