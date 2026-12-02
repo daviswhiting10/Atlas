@@ -46,15 +46,17 @@ Rules:
 - Match their equipment. Fit each session in their time.
 - "note" is plain words, written to them, no markdown.`;
 
-export function outlineUserMessage(prefs: Prefs): string {
+/** `context`: what's known about a coach's client (lib/plan/client-context), sent after the settings. */
+export function outlineUserMessage(prefs: Prefs, context?: string): string {
   const read = interpretGoal(prefs.goalText);
   return [
-    `What they typed: "${(prefs.goalText ?? "").trim()}"`,
+    `${context ? "What their coach typed" : "What they typed"}: "${(prefs.goalText ?? "").trim()}"`,
     `Days per week setting: ${prefs.daysPerWeek}`,
     `Experience: ${prefs.experience}`,
     `Equipment: ${prefs.equipment === "gym" ? "a full gym" : prefs.equipment === "dumbbells" ? "dumbbells at home" : "bodyweight only"}`,
     `Time per session: ${prefs.minutes} min`,
     ...(read.conditions.length > 0 ? [`Things to work around: ${read.conditions.join(", ")}`] : []),
+    ...(context ? ["", context] : []),
   ].join("\n");
 }
 

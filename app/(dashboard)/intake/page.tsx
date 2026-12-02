@@ -6,6 +6,9 @@ import { ROSTER } from "@/lib/db/roster";
 import { CATEGORIES, UNCATEGORIZED, categoryLabel, categoryOf } from "@/lib/programs/categories";
 import { IntakeForm } from "./IntakeForm";
 
+// "Describe it", "Write one for me" and Regenerate call the AI here (lib/actions/coach-plan): 15-50 s, as plan-from-sheet.
+export const maxDuration = 120;
+
 export const metadata: Metadata = { title: "Intake" };
 
 export default async function IntakePage({ searchParams }: { searchParams: { clientId?: string } }) {

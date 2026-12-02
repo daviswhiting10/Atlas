@@ -23,6 +23,9 @@ import { PlanView, type PlanActions } from "@/components/athlete/PlanView";
 import { WeekNotesEditor } from "@/components/coach/WeekNotesEditor";
 import { AssignPanel } from "@/components/coach/AssignPanel";
 
+// "Describe it", "Write one for me" and Regenerate call the AI here (lib/actions/coach-plan): 15-50 s, as plan-from-sheet.
+export const maxDuration = 120;
+
 export const metadata: Metadata = { title: "Plan" };
 
 /**

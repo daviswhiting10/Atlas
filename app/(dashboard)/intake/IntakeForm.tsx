@@ -75,7 +75,8 @@ export function IntakeForm({
       return;
     }
     toast.success("Intake saved");
-    router.push(`/clients/${res.clientId}`);
+    // A program chosen: its draft, to check and assign (nothing reaches the client before Assign).
+    router.push(res.assignmentId ? `/clients/${res.clientId}/programs/${res.assignmentId}` : `/clients/${res.clientId}`);
   }
 
   return (

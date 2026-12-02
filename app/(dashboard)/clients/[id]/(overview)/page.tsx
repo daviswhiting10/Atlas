@@ -27,6 +27,9 @@ import { glanceStats, lastDays } from "@/lib/coach/glance";
 import { overallProgress } from "@/lib/progress/overall";
 import { ClientDetail } from "../ClientDetail";
 
+// "Describe it", "Write one for me" and Regenerate call the AI here (lib/actions/coach-plan): 15-50 s, as plan-from-sheet.
+export const maxDuration = 120;
+
 
 export const metadata: Metadata = { title: "Client" };
 
