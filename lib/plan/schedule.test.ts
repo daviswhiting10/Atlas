@@ -211,7 +211,15 @@ describe("in progress: an unfinished session started today (Resume)", () => {
     // + Log's Continue and opening the app use the same rule on the server.
     const inProg = readFileSync(new URL("../sessions/in-progress.ts", import.meta.url), "utf8");
     expect(inProg).toContain("startedToday(startedAtOf(r), today, timeZone)");
-    expect(readFileSync(new URL("../actions/athlete.ts", import.meta.url), "utf8")).toContain("const open = await sessionInProgress(clientId,");
+    // + Log offers today's session first, then (as before) the newest unfinished one from any day; opening the app never does.
+    const log = readFileSync(new URL("../actions/athlete.ts", import.meta.url), "utf8");
+    const fn = log.slice(log.indexOf("export async function logOptions"), log.indexOf("export async function offPlanSessionsBetween"));
+    expect(fn.indexOf("await sessionInProgress(clientId,")).toBeGreaterThan(-1);
+    expect(fn.indexOf("await sessionInProgress(clientId,")).toBeLessThan(fn.indexOf("prisma.workoutLog.findFirst"));
+    expect(fn).toContain('where: { clientId, completedAt: null, assignedWorkoutId: { not: null }, sets: { some: {} }, assignedWorkout: { status: { not: "SKIPPED" } } },');
+    const launch = readFileSync(new URL("../sessions/launch.ts", import.meta.url), "utf8");
+    expect(launch).toContain("await sessionInProgress(clientId, timeZone, now)");
+    expect(launch).not.toContain("prisma.workoutLog");
   });
 });
 

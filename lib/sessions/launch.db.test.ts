@@ -132,7 +132,7 @@ describe.skipIf(!process.env.ATLAS_DB_TEST)("opening the app, the stored start a
     expect(await prisma.clientProfile.count({ where: { userId: bare } })).toBe(0);
   }, 60_000);
 
-  it("a session started yesterday (in their timezone) is not in progress: home, no Continue", async () => {
+  it("a session started yesterday (in their timezone) is not in progress: opening the app goes home, but + Log still offers to continue it", async () => {
     const { launchPath } = await import("./launch");
     const w = workouts.client[1];
     // Move the stored start back a day (test rows only).
@@ -141,7 +141,19 @@ describe.skipIf(!process.env.ATLAS_DB_TEST)("opening the app, the stored start a
     expect(await launchPath(asUser("client"), NY)).toBe("/today");
     current.user = asUser("client");
     const { logOptions } = await import("@/lib/actions/athlete");
-    expect((await logOptions()).inProgress).toBeNull();
+    // The older draft is still offered, as it always was (nothing was started today).
+    expect((await logOptions()).inProgress?.id).toBe(w.id);
+
+    // Another workout started today: it wins in + Log, and opening the app goes into it (never into the older one).
+    const t = workouts.client[2];
+    await tick("client", t);
+    current.user = asUser("client");
+    expect((await logOptions()).inProgress?.id).toBe(t.id);
+    expect(await launchPath(asUser("client"), NY)).toBe(`/workouts/${t.id}`);
+    // Back as it was: today's test session removed (test rows only), the older one's start restored.
+    const tl = await prisma.workoutLog.findUniqueOrThrow({ where: { assignedWorkoutId: t.id }, select: { id: true } });
+    await prisma.setLog.deleteMany({ where: { workoutLogId: tl.id } });
+    await prisma.workoutLog.delete({ where: { id: tl.id } });
     await prisma.workoutLog.update({ where: { id: log.id }, data: { createdAt: log.createdAt } });
   }, 60_000);
 
