@@ -9,6 +9,7 @@ describe("Athlete logger: Add set is a row under the sets, not in the ⋯", () =
     expect(s).toContain(">Swap</DropdownMenuItem>");
   });
   it("a tappable Add set row sits below each exercise's sets", () => {
-    expect(s.indexOf("</ul>\n                      <button type=\"button\" onClick={() => addSet(ex)}")).toBeGreaterThan(0);
+    // Under the set list (a cardio exercise's list or a strength one's).
+    expect(s).toMatch(/<\/ul>\n\s*(\)\}\n\s*)?<button type="button" onClick=\{\(\) => addSet\(ex\)\}/);
   });
 });

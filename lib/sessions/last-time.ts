@@ -16,7 +16,8 @@
 import { prisma } from "@/lib/db/client";
 import { Prisma } from "@/app/generated/prisma/client";
 
-export type LastSet = { weight: number | null; reps: number | null; rpe: number | null; completed: boolean };
+/** `distanceM`, `level` and `note`: a cardio set's distance and machine level, and a note on the set (the athlete's note on the exercise). */
+export type LastSet = { weight: number | null; reps: number | null; rpe: number | null; completed: boolean; distanceM?: number | null; level?: number | null; note?: string | null };
 
 type Row = LastSet & { exerciseId: string | null; day: string };
 
@@ -38,7 +39,7 @@ export function lastSetsByExercise(rows: Row[], perExercise = 20): Map<string, L
     const day = list[0].day;
     out.set(
       id,
-      list.filter((r) => r.day === day).map(({ weight, reps, rpe, completed }) => ({ weight, reps, rpe, completed }))
+      list.filter((r) => r.day === day).map(({ weight, reps, rpe, completed, distanceM, level, note }) => ({ weight, reps, rpe, completed, distanceM: distanceM ?? null, level: level ?? null, note: note ?? null }))
     );
   }
   return out;
@@ -59,9 +60,9 @@ export async function lastPerformanceFor(input: {
   // At most 20 rows per exercise (getLastPerformance's cap), newest session first: never every set.
   // Off-plan sessions have no plan workout, so NULL is kept explicitly. "lastImplements": the newest recorded choice in the
   // whole window (not only the 20 rows), nulls ordered last. "weighted": a set logged with a weight anywhere in the window.
-  const rows = await prisma.$queryRaw<Array<{ exerciseId: string; weight: number | null; reps: number | null; rpe: number | null; completed: boolean; date: Date; lastImplements: number | null; weighted: boolean }>>(Prisma.sql`
-    SELECT "exerciseId", weight, reps, rpe, completed, date, "lastImplements", weighted FROM (
-      SELECT s."exerciseId", s.weight, s.reps, s.rpe, s.completed, w.date, s."createdAt",
+  const rows = await prisma.$queryRaw<Array<{ exerciseId: string; weight: number | null; reps: number | null; rpe: number | null; completed: boolean; date: Date; lastImplements: number | null; weighted: boolean; distanceM: number | null; level: number | null; note: string | null }>>(Prisma.sql`
+    SELECT "exerciseId", weight, reps, rpe, completed, date, "lastImplements", weighted, "distanceM", level, note FROM (
+      SELECT s."exerciseId", s.weight, s.reps, s.rpe, s.completed, w.date, s."createdAt", s."distanceM", s.level, s.note,
              ROW_NUMBER() OVER (PARTITION BY s."exerciseId" ORDER BY w.date DESC, s."createdAt" ASC) AS rn,
              FIRST_VALUE(s.implements) OVER (PARTITION BY s."exerciseId" ORDER BY s.implements IS NULL, w.date DESC, s."createdAt" DESC) AS "lastImplements",
              COALESCE(BOOL_OR(s.completed AND s.weight > 0) OVER (PARTITION BY s."exerciseId"), false) AS weighted
@@ -81,7 +82,7 @@ export async function lastPerformanceFor(input: {
     if (r.weighted) weighted.add(r.exerciseId);
   }
   return {
-    sets: lastSetsByExercise(rows.map(({ exerciseId, weight, reps, rpe, completed, date }) => ({ exerciseId, weight, reps, rpe, completed, day: new Date(date).toISOString().slice(0, 10) }))),
+    sets: lastSetsByExercise(rows.map(({ exerciseId, weight, reps, rpe, completed, date, distanceM, level, note }) => ({ exerciseId, weight, reps, rpe, completed, distanceM, level, note, day: new Date(date).toISOString().slice(0, 10) }))),
     implements: bells,
     weighted,
   };

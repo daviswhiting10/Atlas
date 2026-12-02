@@ -3,6 +3,8 @@
 import { useEffect, useId, useState } from "react";
 import { Check } from "lucide-react";
 import { DurationStepper } from "@/components/athlete/DurationStepper";
+import { UnsavedDot } from "@/components/logger/set-marks";
+import type { BareUnit } from "@/lib/sessions/duration";
 import { cn } from "@/lib/utils";
 import { formatDistance, lastValues, levelNumber, parseDistance, parseLevel, type CardioInfo, type CardioLast, type CardioSetValues, type DistUnit } from "@/lib/athlete/cardio-fields";
 
@@ -21,6 +23,9 @@ export function CardioSetRow({
   unit,
   onUnitChange,
   showLevel = false,
+  bare = "min",
+  settled = () => true,
+  unsaved = false,
   className,
 }: {
   setNumber: number;
@@ -35,6 +40,12 @@ export function CardioSetRow({
   onUnitChange?: (unit: DistUnit) => void;
   /** Hidden by default: the level field is drawn only when this is true (W1 turns it on once the level column exists). */
   showLevel?: boolean;
+  /** What a bare number typed into the time means: minutes (steady cardio, the default) or seconds (intervals). */
+  bare?: BareUnit;
+  /** False just after cards fold, open or move: a − or + tapped then was meant for what was there. */
+  settled?: () => boolean;
+  /** The set's save failed or is waiting for a connection: the logger's small amber dot on the tick. */
+  unsaved?: boolean;
   className?: string;
 }) {
   const level = showLevel && cardio.machine && cardio.levelLabel ? cardio.levelLabel : null;
@@ -43,7 +54,7 @@ export function CardioSetRow({
     <div className={className}>
       <div className="flex items-center gap-1.5">
         <span className={cn("tnum w-4 shrink-0 text-center text-[16px] font-semibold", done ? "text-signal" : "text-ink-mute")}>{setNumber}</span>
-        <DurationStepper value={value.seconds} bare="min" label={`Set ${setNumber} time`} dim={done} settled={() => true} showButtons onArm={() => {}} onChange={(seconds) => onChange({ seconds })} />
+        <DurationStepper value={value.seconds} bare={bare} label={`Set ${setNumber} time`} dim={done} settled={settled} showButtons onArm={() => {}} onChange={(seconds) => onChange({ seconds })} />
         <button
           type="button"
           onClick={onToggleDone}
@@ -56,6 +67,7 @@ export function CardioSetRow({
           )}
         >
           <Check className="h-6 w-6" strokeWidth={3} />
+          <UnsavedDot show={unsaved} />
         </button>
       </div>
       <div className="ml-[22px] mt-2 flex gap-2">
@@ -132,13 +144,17 @@ function LevelField({ setNumber, label, value, onChange }: { setNumber: number; 
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         className={inputCls}
       />
+      {/* The label stays beside the number once one is typed ("8  Level"), as the distance keeps its unit. */}
+      {value != null && <span className="flex h-full shrink-0 items-center px-3 text-[14px] font-semibold text-ink-mute">{label}</span>}
     </div>
   );
 }
 
 /** One note per exercise per session, on any exercise (strength too). Folded to "Add a note" until there is one or it is opened. */
 export function ExerciseNote({ value, onChange, onCommit, className }: { value: string; onChange: (v: string) => void; /** The field lost focus: save it. */ onCommit?: (v: string) => void; className?: string }) {
-  const [open, setOpen] = useState(value.trim() !== "");
+  // Open once tapped, or whenever there is a note (one put back after a reload arrives after the first render).
+  const [opened, setOpen] = useState(false);
+  const open = opened || value.trim() !== "";
   const id = useId();
   if (!open) {
     return (
@@ -158,6 +174,7 @@ export function ExerciseNote({ value, onChange, onCommit, className }: { value: 
         value={value}
         placeholder="How it felt, what to change next time"
         onChange={(e) => onChange(e.target.value)}
+        onFocus={() => setOpen(true)}
         onBlur={(e) => onCommit?.(e.target.value)}
         className="mt-1 block w-full min-w-0 resize-none rounded-xl border border-line-strong bg-dusk-raised px-3 py-2.5 text-[16px] leading-snug text-ink outline-none placeholder:text-ink-mute focus:border-signal"
       />

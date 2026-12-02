@@ -18,9 +18,13 @@ export type CardioSetValues = { seconds: number | null; distanceM: number | null
 /** What the previous session had (LoggerExercise.last.sets[i], and the exercise's note). */
 export type CardioLast = { seconds: number | null; distanceM: number | null; level: number | null; note: string | null } | null;
 
-/** The unit a distance starts in: metres on a rower or ski erg, miles otherwise (the km switch is on the field). */
-export function defaultDistanceUnit(slug: string | null | undefined): DistUnit {
-  return /(^|-)(rower|rowing|row-erg|ski-?erg|skierg|erg)(-|$)/i.test(slug ?? "") ? "m" : "mi";
+/**
+ * The unit a distance starts in: metres on a rower or ski erg, miles otherwise (the km switch is on the field). Takes the
+ * exercise's name or slug ("Concept 2 Rower", "ski-erg"): most cardio machines are a coach's own exercise, with no slug.
+ */
+export function defaultDistanceUnit(nameOrSlug: string | null | undefined): DistUnit {
+  const s = (nameOrSlug ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return /(^|-)(rower|rowing|row-erg|ski-?erg|skierg|erg)(-|$)/.test(s) ? "m" : "mi";
 }
 
 /** metres -> the number to show: "3.1" (mi, km: one decimal, never "3.0"), "2000" (m). Empty for none. */

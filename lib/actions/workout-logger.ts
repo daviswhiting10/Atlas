@@ -10,6 +10,7 @@ import { DONE, PLAN_SOURCE_SELECT, planSessionSource } from "@/lib/sessions/stat
 import { prisma } from "@/lib/db/client";
 import { replayConflict, type ServerSetState } from "@/lib/sessions/replay";
 import { implementsToStore } from "@/lib/exercises/implements";
+import { cleanDistance, cleanLevel } from "@/lib/sessions/cardio-set";
 import {
   checkStrengthMilestones,
   checkSessionMilestones,
@@ -66,6 +67,9 @@ export async function logSet(input: {
   date?: string;
   /** Only on a save replayed after being offline: whether this device last knew the set as ticked on the server. */
   expectDone?: boolean;
+  /** A cardio set (the logger sends these only for cardio): metres covered, and the machine's level or incline. Left out: unchanged. */
+  distanceM?: number | null;
+  level?: number | null;
 }): Promise<{ workoutLogId: string; setLogId: string; conflict?: ServerSetState }> {
   const { workspaceId } = await requireWorkspace();
 
@@ -122,6 +126,12 @@ export async function logSet(input: {
     }
   }
 
+  // Distance and level go in their own columns, never into weight, rpe or bandColor; only when sent.
+  const cardio = {
+    ...(input.distanceM !== undefined && { distanceM: cleanDistance(typeof input.distanceM === "number" ? input.distanceM : null) }),
+    ...(input.level !== undefined && { level: cleanLevel(typeof input.level === "number" ? input.level : null) }),
+  };
+
   // ── Upsert SetLog ──────────────────────────────────────────────────────────
   // Without a setLogId, the set may still be saved already: a save that reached the server while
   // the page was reloading, or a retry after a lost answer. Same session, exercise and set number:
@@ -159,6 +169,7 @@ export async function logSet(input: {
         note: input.note,
         completed: input.completed,
         implements: exercise ? implementsToStore(exercise, input.implements, false) : undefined,
+        ...cardio,
       },
     });
     setLogId = known;
@@ -177,6 +188,7 @@ export async function logSet(input: {
         note: input.note,
         completed: input.completed,
         implements: exercise ? implementsToStore(exercise, input.implements, true) : undefined,
+        ...cardio,
       },
       select: { id: true },
     });

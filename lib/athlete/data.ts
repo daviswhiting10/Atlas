@@ -36,6 +36,8 @@ import { needsWeight } from "@/lib/sessions/check-all";
 import { isTimedSet, setVolume } from "@/lib/sessions/volume";
 import { STARTED_AT_SELECT, startedAtOf } from "@/lib/sessions/started-at";
 import { lastImplements, startImplements, type Bells } from "@/lib/exercises/implements";
+import { cardioInfo, lastFinished, lastFrom, noteOf, weightFields } from "@/lib/sessions/cardio-set";
+import type { CardioInfo, CardioLast } from "@/lib/athlete/cardio-fields";
 
 /** Upper bound on sets per exercise in one workout. */
 export const MAX_SETS = 20;
@@ -351,6 +353,9 @@ export type LoggerSet = {
   implements: number | null;
   /** What the coach wrote for this set beyond weight and reps: the target RPE, the rest after it, a note. */
   plan?: { rpe: number | null; rest: number | null; note: string | null } | null;
+  /** A cardio set (LoggerExercise.cardio): metres covered, and the machine's level or incline. Never a weight. */
+  distanceM?: number | null;
+  level?: number | null;
 };
 
 export type LoggerExercise = {
@@ -382,6 +387,12 @@ export type LoggerExercise = {
   picture: Picture | null;
   /** A dumbbell or kettlebell: what a new set starts at (2 = per hand), from the last choice or the catalog. Null otherwise. */
   implements: Bells | null;
+  /** Logged as cardio (lib/sessions/cardio-set cardioInfo): time, distance and, on a machine, a level or incline; no weight. */
+  cardio?: CardioInfo | null;
+  /** The athlete's note on this exercise in this session (kept on one of its set rows), or null. */
+  myNote?: string | null;
+  /** "Last time": the most recent finished session with this exercise: its first set's time, distance and level (cardio), and its note. */
+  lastTime?: CardioLast;
 };
 
 export type LoggerData = {
@@ -429,7 +440,12 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
       completed: true,
       implements: true,
       workoutLogId: true,
-      workoutLog: WEEK_SOURCE,
+      // "Last time" for cardio and notes: the set's place, its cardio values and note, and whether the session was finished.
+      setNumber: true,
+      distanceM: true,
+      level: true,
+      note: true,
+      workoutLog: { select: { ...WEEK_SOURCE.select, completedAt: true } },
       // The range the set was prescribed at: tells "the range moved up" from a hard day (see nextTarget).
       assignedWorkoutExercise: { select: { prescribedSets: true } },
     },
@@ -454,6 +470,8 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
           prescribedSets: true,
           notes: true,
           section: true,
+          mode: true,
+          activity: true,
           exercise: { select: { name: true, slug: true, equipment: true, primaryMuscles: true, gifUrl: true } },
         },
       },
@@ -464,7 +482,7 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
           ...STARTED_AT_SELECT,
           sets: {
             orderBy: { setNumber: "asc" },
-            select: { id: true, assignedWorkoutExerciseId: true, exerciseId: true, setNumber: true, weight: true, reps: true, completed: true, implements: true },
+            select: { id: true, assignedWorkoutExerciseId: true, exerciseId: true, setNumber: true, weight: true, reps: true, completed: true, implements: true, distanceM: true, level: true, note: true },
           },
         },
       },
@@ -495,6 +513,8 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
   ]);
 
   const sessionsByExercise = new Map<string, Map<string, Session>>();
+  // Each exercise's rows from other sessions, for "Last time" (cardio values and the note).
+  const rowsByExercise = new Map<string, Array<(typeof history)[number] & { finished: boolean; date: Date }>>();
   // Each exercise's sets, oldest first, for its last "per hand" choice.
   const bellsByExercise = new Map<string, Array<{ implements: number | null }>>();
   for (const s of history) {
@@ -502,6 +522,9 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
     const bells = bellsByExercise.get(s.exerciseId) ?? [];
     bells.push(s);
     bellsByExercise.set(s.exerciseId, bells);
+    const rows = rowsByExercise.get(s.exerciseId) ?? [];
+    rows.push({ ...s, finished: s.workoutLog.completedAt != null, date: s.workoutLog.date });
+    rowsByExercise.set(s.exerciseId, rows);
     let sessions = sessionsByExercise.get(s.exerciseId);
     if (!sessions) {
       sessions = new Map();
@@ -540,6 +563,12 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
     const kind = unit === "secs" ? timedKind(e.exercise.name, e.notes) : null;
     const prescribedWeight = prescribed.some((p) => typeof p.weight === "number" && p.weight > 0);
     const hasLoad = unit !== "secs" || timedHasLoad({ name: e.exercise.name, equipment: e.exercise.equipment, tool: cat?.tool, prescribedWeight, everLoaded });
+    // A cardio machine, run or walk: time, distance and level instead of weight and reps; no weight field, never asked for one.
+    const cardio = cardioInfo({ mode: e.mode, activity: e.activity, unit, name: e.exercise.name });
+    const weightOf = weightFields(cardio, {
+      loaded: !bodyweight && hasLoad,
+      needsWeight: needsWeight({ loaded: !bodyweight && hasLoad, name: e.exercise.name, equipment: e.exercise.equipment, tool: cat?.tool, prescribedWeight, everWeighted: everLoaded }),
+    });
 
     const computed = nextTarget({
       last: lastSession?.sets ?? [],
@@ -572,13 +601,15 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
     const sets: LoggerSet[] = Array.from({ length: count }, (_, i) => {
       const saved = mine.find((s) => s.setNumber === i + 1);
       if (saved) {
-        return { setNumber: i + 1, weight: saved.weight, reps: saved.reps, done: saved.completed, setLogId: saved.id, implements: bells == null ? null : saved.implements };
+        return { setNumber: i + 1, weight: saved.weight, reps: saved.reps, done: saved.completed, setLogId: saved.id, implements: bells == null ? null : saved.implements, ...(cardio && { distanceM: saved.distanceM, level: saved.level }) };
       }
       // Each set starts at its own prescription: the weight the coach wrote for it, and its reps when they differ across the sets.
       const ps = prescribed[i];
       const own = ps && typeof ps.weight === "number" && ps.weight > 0 && !bodyweight ? ps.weight : target.weight;
       const perSetReps = prescribed.some((p) => p.repMin !== first.repMin);
-      return { setNumber: i + 1, weight: own, reps: perSetReps && ps?.repMin ? ps.repMin : target.reps, done: false, setLogId: null, implements: bells, plan: setPlan(ps) };
+      const reps = perSetReps && ps?.repMin ? ps.repMin : target.reps;
+      if (cardio) return { setNumber: i + 1, weight: null, reps, done: false, setLogId: null, implements: null, plan: setPlan(ps), distanceM: null, level: null };
+      return { setNumber: i + 1, weight: own, reps, done: false, setLogId: null, implements: bells, plan: setPlan(ps) };
     });
 
     return {
@@ -589,8 +620,8 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
       picture: pictureFor({ name: displayName(e.exercise.slug, e.exercise.name), gifUrl: e.exercise.gifUrl }),
       muscles: cat?.muscles ?? ((e.exercise.primaryMuscles as string[] | null) ?? []),
       role: e.section,
-      loaded: !bodyweight && hasLoad,
-      needsWeight: needsWeight({ loaded: !bodyweight && hasLoad, name: e.exercise.name, equipment: e.exercise.equipment, tool: cat?.tool, prescribedWeight, everWeighted: everLoaded }),
+      loaded: weightOf.loaded,
+      needsWeight: weightOf.needsWeight,
       timedKind: kind,
       increment,
       unit,
@@ -607,7 +638,10 @@ export async function getLoggerData(assignedWorkoutId: string): Promise<LoggerDa
         : null,
       history: series,
       sets,
-      implements: bells,
+      implements: cardio ? null : bells,
+      cardio,
+      myNote: noteOf(mine),
+      lastTime: lastFrom(lastFinished(rowsByExercise.get(e.exerciseId) ?? []), cardio != null),
     };
   });
   for (const e of exercises) e.picture = own.get(e.exerciseId) ?? e.picture;
