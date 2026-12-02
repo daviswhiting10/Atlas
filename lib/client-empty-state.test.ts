@@ -9,11 +9,12 @@ describe("a client with no plan and no sessions: the page leads with Create a pl
   it("the lead is only for no plan AND no sessions", () => {
     expect(page).toContain("const noPlanNoSessions = client.programAssignments.length === 0 && client.workoutLogs.length === 0;");
   });
-  it("leads with 'Create a plan' and the shared importer (drop zone), with Log session as a quiet link under it", () => {
+  it("leads with 'Create a plan' and its three ways (the importer is the third, folded), with Log session as a quiet link under it", () => {
     const lead = page.slice(page.indexOf("{noPlanNoSessions ? ("), page.indexOf(") : (", page.indexOf("{noPlanNoSessions ? (")));
     expect(lead).toContain("Create a plan");
-    expect(lead.indexOf("<SheetPlanUpload")).toBeGreaterThan(lead.indexOf("Create a plan"));
-    expect(lead.indexOf("Log session")).toBeGreaterThan(lead.indexOf("<SheetPlanUpload"));
+    expect(lead.indexOf("<PlanStart")).toBeGreaterThan(lead.indexOf("Create a plan"));
+    expect(lead.indexOf("Log session")).toBeGreaterThan(lead.indexOf("<PlanStart"));
+    expect(read("components/coach/PlanStart.tsx")).toContain("<SheetPlanUpload"); // Import a file keeps the drop zone
     expect(lead).not.toContain("h-14"); // no longer the big primary button
   });
   it("once there is a plan or a session, Log session is the primary button, as before", () => {
