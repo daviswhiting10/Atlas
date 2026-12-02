@@ -37,7 +37,10 @@ import { bulkIndices, exerciseBulk, missingWeight, queueBulk, workoutBulk, type 
 import { CheckAllButton, CheckAllSheet } from "@/components/logger/check-all";
 import { DurationStepper } from "@/components/athlete/DurationStepper";
 import { durationRange, formatClock } from "@/lib/sessions/duration";
-import { addPending, clearPending, growTo, isNetworkError, pendingKey, readPending } from "@/lib/sessions/pending";
+import { addPending, clearDrafts, clearPending, clearPendingNote, growTo, isNetworkError, pendingKey, pendingNotes, readPending, setPendingNote, tickDiffers } from "@/lib/sessions/pending";
+import { CardioSetRow, ExerciseNote, LastTimeLine } from "@/components/athlete/CardioFields";
+import { defaultDistanceUnit, type DistUnit } from "@/lib/athlete/cardio-fields";
+import { noteSetFor } from "@/lib/sessions/cardio-set";
 import { minutesBetween } from "@/lib/sessions/started-at";
 import { elapsedMs, formatElapsed } from "@/lib/athlete/elapsed";
 import { useNow } from "@/hooks/use-now";
@@ -317,7 +320,7 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     freshSets({ assignedWorkoutId: data.id })
       .then((r) => {
         if (!live || !r) return;
-        const mine = (list: LoggerSet[]) => JSON.stringify(list.map((x) => [x.setNumber, x.weight, x.reps, x.done, x.setLogId]));
+        const mine = (list: LoggerSet[]) => JSON.stringify(list.map((x) => [x.setNumber, x.weight, x.reps, x.done, x.setLogId, x.distanceM ?? null, x.level ?? null]));
         apply(reconcile(setsRef.current, openedSets.current, r.sets, (a, b) => mine(a) === mine(b)));
         land();
       })
@@ -457,6 +460,17 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
   // Sets whose save is being sent again after a dropped connection (or a reload): they say what the server had, so a
   // change made meanwhile on another device isn't overwritten (lib/sessions/replay).
   const replay = useRef(new Set<string>());
+  // ── The athlete's note on each exercise (one per exercise per session) ──────
+  // Typed notes are kept on the phone (the pending queue) from the first keystroke, and go to the server with a save of one of
+  // the exercise's sets: the first one ticked, or the lowest-numbered one already saved. A note never saves on its own, so
+  // typing one never starts a session.
+  const exercisesRef = useRef(data.exercises);
+  exercisesRef.current = data.exercises;
+  const [notes, setNotes] = useState<Record<string, string>>(() => Object.fromEntries(data.exercises.map((e) => [e.aweId, e.myNote ?? ""])));
+  const notesRef = useRef(notes);
+  /** What the server has for each exercise's note. */
+  const noteSent = useRef<Record<string, string>>(Object.fromEntries(data.exercises.map((e) => [e.aweId, e.myNote ?? ""])));
+  const sentNote = (aweId: string) => noteSent.current[aweId] ?? exercisesRef.current.find((e) => e.aweId === aweId)?.myNote ?? "";
   const persist = useCallback(
     (aweId: string, setNumber: number) => {
       const key = `${aweId}:${setNumber}`;
@@ -466,17 +480,23 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
         pending.current.set(key, left);
         const s = setsRef.current[aweId]?.find((x) => x.setNumber === setNumber);
         if (!s || (!s.done && !s.setLogId)) return;
+        const cardio = exercisesRef.current.find((e) => e.aweId === aweId)?.cardio;
+        // The exercise's note rides along when the server doesn't have it yet.
+        const typed = notesRef.current[aweId];
+        const note = typed !== undefined && typed.trim() !== sentNote(aweId).trim() ? typed : undefined;
         try {
           const res = await actions.saveSet({
             assignedWorkoutId: data.id,
             aweId,
             setNumber,
-            weight: s.weight,
+            weight: cardio ? null : s.weight,
             reps: s.reps,
             done: s.done,
             implements: s.implements,
             setLogId: s.setLogId,
             expectDone: replay.current.has(key) ? (serverDone.current.get(key) ?? false) : undefined,
+            ...(cardio && { distanceM: s.distanceM ?? null, level: s.level ?? null }),
+            ...(note !== undefined && { note }),
           });
           // A failed answer can come back as nothing rather than an error: that's a refusal too.
           if (!res?.setLogId) throw new Error("The set wasn't saved");
@@ -498,6 +518,10 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
           }
           serverDone.current.set(key, s.done);
           clearStuck(key);
+          if (note !== undefined) {
+            noteSent.current[aweId] = note;
+            if (!leaving) clearPendingNote(store(), data.id, aweId, note);
+          }
           // Confirmed while the page is closing: the next page may have read the server before this
           // landed, so it stays pending there (that page clears it, or resends it harmlessly).
           if (!leaving) clearPending(store(), data.id, key, s.done);
@@ -531,14 +555,33 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
         }
       });
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [apply, data.id, clearStuck, markUnsaved, actions]
   );
+
+  function changeNote(ex: LoggerExercise, text: string) {
+    notesRef.current = { ...notesRef.current, [ex.aweId]: text };
+    setNotes(notesRef.current);
+    // Kept on the phone from the first keystroke (a reload keeps it); forgotten again when it is back to what the server has.
+    setPendingNote(store(), data.id, ex.aweId, text);
+    if (text.trim() === sentNote(ex.aweId).trim()) clearPendingNote(store(), data.id, ex.aweId, text);
+  }
+  /** The note field lost focus: it goes now with the exercise's lowest saved set, or waits for its first tick. */
+  function commitNote(ex: LoggerExercise) {
+    const text = notesRef.current[ex.aweId];
+    if (text === undefined || text.trim() === sentNote(ex.aweId).trim()) return;
+    const n = noteSetFor(setsRef.current[ex.aweId] ?? ex.sets);
+    if (n != null) persist(ex.aweId, n);
+  }
+  // The distance unit on each cardio exercise: metres on a rower or ski erg, else miles, switched per screen (not saved).
+  const [units, setUnits] = useState<Record<string, DistUnit>>({});
+  const unitFor = (ex: LoggerExercise): DistUnit => units[ex.aweId] ?? defaultDistanceUnit(ex.name);
 
   const deloadWeek = data.deloadWeek;
 
   // Weights carried down from set 1 into sets that had none (muted until ticked or edited). Still editable; logged only when ticked.
   const [filled, setFilled] = useState<Set<string>>(() => new Set());
-  function edit(ex: LoggerExercise, i: number, patch: Partial<Pick<LoggerSet, "weight" | "reps" | "implements">>) {
+  function edit(ex: LoggerExercise, i: number, patch: Partial<Pick<LoggerSet, "weight" | "reps" | "implements" | "distanceM" | "level">>) {
     const list = setsRef.current[ex.aweId] ?? ex.sets;
     const before = list[i];
     if (patch.weight !== undefined) {
@@ -560,8 +603,17 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
       return s;
     });
     apply({ ...setsRef.current, [ex.aweId]: next });
+    // A cardio set typed into before its tick (time, distance, level): kept on the phone as a draft, so a reload keeps it.
+    // Never sent on its own; the tick replaces it.
+    if (ex.cardio && !before.done && !before.setLogId) {
+      const after = next[i];
+      addPending(store(), data.id, `${ex.aweId}:${before.setNumber}`, { done: false, draft: true, reps: after.reps, distanceM: after.distanceM ?? null, level: after.level ?? null });
+    }
     if (before.done) {
       const key = `${ex.aweId}:${before.setNumber}`;
+      // A ticked set's new values are kept on the phone until saved, so a reload in the meantime keeps them.
+      const after = next[i];
+      addPending(store(), data.id, key, { done: true, weight: after.weight, reps: after.reps, implements: after.implements, ...(ex.cardio && { distanceM: after.distanceM ?? null, level: after.level ?? null }) });
       clearTimeout(debounce.current[key]);
       debounce.current[key] = setTimeout(() => persist(ex.aweId, before.setNumber), 500);
     }
@@ -620,7 +672,7 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     const nextSets = { ...setsRef.current };
     const recs: Record<string, string> = {};
     const gone: string[] = [];
-    const order: Array<{ aweId: string; setNumber: number; weight: number | null; reps: number | null; implements: number | null }> = [];
+    const order: Array<{ aweId: string; setNumber: number; weight: number | null; reps: number | null; implements: number | null; distanceM?: number | null; level?: number | null }> = [];
     for (const { ex, idx } of groups) {
       const running = (setsRef.current[ex.aweId] ?? ex.sets).map((x) => ({ ...x }));
       for (const i of idx) {
@@ -633,7 +685,7 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
           if (label) recs[key] = label;
         } else gone.push(key);
         running[i] = { ...s, done };
-        order.push({ aweId: ex.aweId, setNumber: s.setNumber, weight: s.weight, reps: s.reps, implements: s.implements });
+        order.push({ aweId: ex.aweId, setNumber: s.setNumber, weight: s.weight, reps: s.reps, implements: s.implements, ...(ex.cardio && { distanceM: s.distanceM ?? null, level: s.level ?? null }) });
       }
       nextSets[ex.aweId] = running;
     }
@@ -655,7 +707,7 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     if (!settled()) return;
     const list = setsRef.current[ex.aweId] ?? ex.sets;
     const idx = bulkIndices(list.map((x) => x.done), mode, list.map((x) => (x.reps ?? 0) > 0));
-    if (idx.length === 0) return void (mode === "check" && toast(`Enter your ${ex.unit === "secs" ? "time" : "reps"} first`));
+    if (idx.length === 0) return void (mode === "check" && toast(`Enter your ${ex.unit === "secs" || ex.cardio ? "time" : "reps"} first`));
     if (mode === "check") checkBulk([{ ex, idx }]);
     else applyBulk([{ ex, idx }], mode);
   }
@@ -681,7 +733,7 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     const done = !s.done;
     if (filled.has(`${ex.aweId}:${s.setNumber}`)) setFilled((f) => new Set(Array.from(f).filter((k) => k !== `${ex.aweId}:${s.setNumber}`)));
     if (done && (s.reps == null || s.reps <= 0)) {
-      toast(`Enter your ${ex.unit === "secs" ? "time" : "reps"} first`);
+      toast(`Enter your ${ex.unit === "secs" || ex.cardio ? "time" : "reps"} first`);
       return;
     }
     // A weighted lift needs a weight (or BW) before it's ticked: a blank would be next session's target too.
@@ -694,7 +746,7 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     const next = list.map((x, j) => (j === i ? { ...x, done } : x));
     apply({ ...setsRef.current, [ex.aweId]: next });
     // Kept on the phone until the server confirms it: a reload mid-save puts it back and resends it.
-    addPending(store(), data.id, pendingKey(ex.aweId, s.setNumber), { done, weight: s.weight, reps: s.reps, implements: s.implements });
+    addPending(store(), data.id, pendingKey(ex.aweId, s.setNumber), { done, weight: s.weight, reps: s.reps, implements: s.implements, ...(ex.cardio && { distanceM: s.distanceM ?? null, level: s.level ?? null }) });
     persist(ex.aweId, s.setNumber);
 
     const key = `${ex.aweId}:${s.setNumber}`;
@@ -752,6 +804,7 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     if (list.slice(i + 1).some((x) => x.done || x.setLogId)) return void toast("Delete the sets after it first");
     const renumber = (l: LoggerSet[]) => l.map((x, j) => ({ ...x, setNumber: j + 1 }));
     apply({ ...setsRef.current, [ex.aweId]: renumber(list.filter((_, j) => j !== i)) });
+    clearDrafts(store(), data.id, ex.aweId); // their set numbers no longer match
     toast(`Set ${s.setNumber} deleted`, {
       action: {
         label: "Undo",
@@ -769,6 +822,19 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
   // connection dropped): on the screen as tapped, with the values they were ticked with, and sent
   // again. On opening (before the finish check below) and whenever the connection comes back.
   function resendPending() {
+    // Notes typed and not confirmed: back on the screen, and sent now with the exercise's lowest saved set (if it has one;
+    // otherwise with its first tick).
+    for (const [aweId, text] of Object.entries(pendingNotes(store(), data.id))) {
+      const ex = data.exercises.find((e) => e.aweId === aweId);
+      if (!ex) continue;
+      if (notesRef.current[aweId] !== text) {
+        notesRef.current = { ...notesRef.current, [aweId]: text };
+        setNotes(notesRef.current);
+      }
+      if (text.trim() === sentNote(aweId).trim()) continue;
+      const n = noteSetFor(setsRef.current[aweId] ?? ex.sets);
+      if (n != null) persist(aweId, n);
+    }
     // In set order, so a set added here and the one added after it come back in turn.
     const ticks = Object.entries(readPending(store(), data.id)).sort(([a], [b]) => Number(a.split(":")[1]) - Number(b.split(":")[1]));
     for (const [key, tick] of ticks) {
@@ -784,16 +850,38 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
       }
       const s = list.find((x) => x.setNumber === setNumber);
       if (!s) continue;
-      const serverHasIt = serverDone.current.has(key) ? serverDone.current.get(key) === tick.done && !!s.setLogId : s.done === tick.done && !!s.setLogId;
+      // Values typed into a cardio set not ticked yet: back on the screen, never sent. Once the set is ticked or saved
+      // (here or on another device), the draft is old news.
+      if (tick.draft) {
+        if (s.done || s.setLogId) clearPending(store(), data.id, key);
+        else if (tickDiffers(tick, s))
+          apply({ ...setsRef.current, [aweId]: (list as LoggerSet[]).map((x) => (x.setNumber === setNumber ? { ...x, reps: tick.reps ?? x.reps, distanceM: tick.distanceM ?? null, level: tick.level ?? null } : x)) });
+        continue;
+      }
+      // A value edited after the tick and not saved yet (a distance, a level, a weight) is sent again too.
+      const differs = tickDiffers(tick, s);
+      const serverHasIt = !differs && (serverDone.current.has(key) ? serverDone.current.get(key) === tick.done && !!s.setLogId : s.done === tick.done && !!s.setLogId);
       if (serverHasIt) {
         clearPending(store(), data.id, key, tick.done);
         continue;
       }
       if (!serverDone.current.has(key)) serverDone.current.set(key, s.setLogId ? s.done : false);
-      if (s.done !== tick.done) {
+      if (s.done !== tick.done || differs) {
         apply({
           ...setsRef.current,
-          [aweId]: (list as LoggerSet[]).map((x) => (x.setNumber === setNumber ? { ...x, done: tick.done, weight: tick.weight !== undefined ? tick.weight : x.weight, reps: tick.reps !== undefined ? tick.reps : x.reps, implements: tick.implements !== undefined ? tick.implements : x.implements } : x)),
+          [aweId]: (list as LoggerSet[]).map((x) =>
+            x.setNumber === setNumber
+              ? {
+                  ...x,
+                  done: tick.done,
+                  weight: tick.weight !== undefined ? tick.weight : x.weight,
+                  reps: tick.reps !== undefined ? tick.reps : x.reps,
+                  implements: tick.implements !== undefined ? tick.implements : x.implements,
+                  ...(tick.distanceM !== undefined && { distanceM: tick.distanceM }),
+                  ...(tick.level !== undefined && { level: tick.level }),
+                }
+              : x
+          ),
         });
       }
       replay.current.add(key); // sent again after a reload or a dropped connection
@@ -1245,6 +1333,43 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
                         </div>
                       )}
 
+                      {/* "Last time": this exercise's previous time, distance and level (cardio), and its note. */}
+                      <LastTimeLine last={ex.lastTime ?? null} unit={unitFor(ex)} levelLabel={ex.cardio?.levelLabel ?? null} className="mb-2" />
+                      {ex.cardio ? (
+                        <ul className="space-y-3">
+                          {list.map((s, i) => (
+                            <li key={s.setNumber}>
+                              <HoldRow onHold={() => deleteSet(ex, i)} className="block">
+                                <CardioSetRow
+                                  setNumber={s.setNumber}
+                                  cardio={ex.cardio!}
+                                  value={{ seconds: s.reps, distanceM: s.distanceM ?? null, level: s.level ?? null }}
+                                  done={s.done}
+                                  onChange={(p) =>
+                                    edit(ex, i, {
+                                      ...(p.seconds !== undefined && { reps: p.seconds == null ? null : Math.round(p.seconds) }),
+                                      ...(p.distanceM !== undefined && { distanceM: p.distanceM }),
+                                      ...(p.level !== undefined && { level: p.level }),
+                                    })
+                                  }
+                                  onToggleDone={() => toggle(ex, i)}
+                                  unit={unitFor(ex)}
+                                  onUnitChange={(u) => setUnits((cur) => ({ ...cur, [ex.aweId]: u }))}
+                                  showLevel
+                                  bare={ex.timedKind === "work" ? "sec" : "min"}
+                                  settled={settled}
+                                  unsaved={`${ex.aweId}:${s.setNumber}` in unsaved}
+                                />
+                              </HoldRow>
+                              {!s.done && list.length > 1 && (
+                                <button type="button" onClick={() => deleteSet(ex, i)} className="sr-only focus:not-sr-only focus:mt-1 focus:inline-flex focus:rounded-lg focus:px-3 focus:py-2 focus:text-sm">
+                                  Delete set {s.setNumber}
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
                       <ul className="space-y-2">
                         {list.map((s, i) => {
                           const record = records[`${ex.aweId}:${s.setNumber}`];
@@ -1291,6 +1416,7 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
                           );
                         })}
                       </ul>
+                      )}
                       <button type="button" onClick={() => addSet(ex)} disabled={busy} className="press mt-2 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-line-strong text-[14px] font-medium text-ink-soft hover:text-ink">
                         <Plus className="h-4 w-4" /> Add set
                       </button>
@@ -1299,6 +1425,8 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
                           <CheckAllButton mode={exerciseBulk(list.map((x) => x.done))!} name={ex.name} onClick={() => bulkOne(ex, exerciseBulk(list.map((x) => x.done))!)} />
                         )}
                       </div>
+                      {/* One note per exercise per session, on any exercise: saved with the exercise's sets, never on its own. */}
+                      <ExerciseNote value={notes[ex.aweId] ?? ""} onChange={(v) => changeNote(ex, v)} onCommit={() => commitNote(ex)} className="mt-1" />
                     </section>
                   );
                 })}

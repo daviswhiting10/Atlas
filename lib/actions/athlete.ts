@@ -9,7 +9,8 @@ import type { CalendarSession } from "@/lib/history/calendar";
 import { MAX_SESSION_NOTE, saveSessionNote } from "@/lib/sessions/notes";
 import { DONE, PLAN_SOURCE_SELECT, planSessionSource } from "@/lib/sessions/status";
 import { z } from "zod";
-import { TARGET_LIMIT_MESSAGE } from "@/lib/sessions/duration";
+import { MAX_SECONDS, TARGET_LIMIT_MESSAGE } from "@/lib/sessions/duration";
+import { timedRx } from "@/lib/sessions/volume";
 import { auth } from "@/lib/auth";
 import { athleteIdentity } from "@/lib/athlete/identity";
 import { prisma } from "@/lib/db/client";
@@ -29,6 +30,7 @@ import type { SessionPoint } from "@/lib/plan/overload";
 import { toMetres } from "@/lib/cardio";
 import { replayConflict, type ServerSetState } from "@/lib/sessions/replay";
 import { implementsToStore } from "@/lib/exercises/implements";
+import { MAX_EXERCISE_NOTE, cardioInfo, cleanDistance, cleanLevel, cleanNote, noteCarrier } from "@/lib/sessions/cardio-set";
 import { resetPlanRows, sessionsOnPlan } from "@/lib/plan/reset-progress";
 import { isGuestEmail } from "@/lib/guest-rules";
 import { forgetAdded, recordAdded } from "@/lib/sessions/added-store";
@@ -75,6 +77,11 @@ const SaveSetInput = z.object({
   setLogId: z.string().max(64).nullish(),
   /** Only on a save replayed after being offline: whether the phone last knew this set as ticked on the server. */
   expectDone: z.boolean().optional(),
+  /** A cardio set: metres covered, and the machine's level or incline (one decimal). Left out: unchanged. Ignored on strength. */
+  distanceM: z.number().finite().min(0).max(500_000).nullish(),
+  level: z.number().finite().min(0).max(100).nullish(),
+  /** The athlete's note on the exercise (one per exercise per session), carried by this save. Left out: unchanged; empty removes it. */
+  note: z.string().max(MAX_EXERCISE_NOTE * 2).transform((t) => t.trim()).pipe(z.string().max(MAX_EXERCISE_NOTE)).nullish(),
 });
 const WorkoutRef = z.object({ assignedWorkoutId: z.string().min(1).max(64) });
 
@@ -100,9 +107,11 @@ export async function saveSet(raw: z.input<typeof SaveSetInput>): Promise<{ work
       assignedWorkoutId: input.assignedWorkoutId,
       assignedWorkout: { programAssignment: { clientId } },
     },
-    select: { exerciseId: true, exercise: { select: { name: true, equipment: true } }, assignedWorkout: { select: PLAN_SOURCE_SELECT } },
+    select: { exerciseId: true, mode: true, activity: true, prescribedSets: true, exercise: { select: { name: true, equipment: true } }, assignedWorkout: { select: PLAN_SOURCE_SELECT } },
   });
   if (!awe) throw new Error("Workout not found");
+  const first = Array.isArray(awe.prescribedSets) ? (awe.prescribedSets[0] as { unit?: string } | undefined) : undefined;
+  const cardio = cardioInfo({ mode: awe.mode, activity: awe.activity, unit: first?.unit === "secs" ? "secs" : "reps", name: awe.exercise.name });
 
   const findLog = () =>
     prisma.workoutLog.findUnique({
@@ -110,6 +119,8 @@ export async function saveSet(raw: z.input<typeof SaveSetInput>): Promise<{ work
       select: { id: true, clientId: true, ...STARTED_AT_SELECT },
     });
   const found = await findLog();
+  // Only a tick starts a session: a save with nothing ticked (a note typed before any set) never creates one.
+  if (!found && !input.done) throw new Error("Nothing to save yet");
   const log =
     found ??
     (await prisma.workoutLog
@@ -129,10 +140,16 @@ export async function saveSet(raw: z.input<typeof SaveSetInput>): Promise<{ work
   // The first set started the session: Today and Plan now show it in progress (and the app's copies of them are dropped).
   if (!found) refresh();
 
+  const repsCap = cardio || timedRx(awe.prescribedSets, awe.mode) ? MAX_SECONDS : 1000;
   const data = {
-    weight: clean(input.weight, 1000),
-    reps: clean(input.reps, 1000) == null ? null : Math.round(clean(input.reps, 1000) as number),
+    // A cardio set has no weight (its row has no weight field).
+    weight: cardio ? null : clean(input.weight, 1000),
+    // A timed or cardio set's reps are seconds: up to the logger's longest time (4 h), not 1000 (a 20-minute ride is 1200).
+    reps: clean(input.reps, repsCap) == null ? null : Math.round(clean(input.reps, repsCap) as number),
     completed: input.done,
+    // Distance and level only on cardio (level only on a machine), only when sent. Never into weight, rpe or bandColor.
+    ...(cardio && input.distanceM !== undefined && { distanceM: cleanDistance(input.distanceM) }),
+    ...(cardio?.machine && input.level !== undefined && { level: cleanLevel(input.level) }),
   };
 
   const existing = input.setLogId
@@ -162,6 +179,14 @@ export async function saveSet(raw: z.input<typeof SaveSetInput>): Promise<{ work
           select: { id: true },
         })
       ).id;
+
+  // The exercise's note goes on the row that already has it, else its lowest-numbered row (lib/sessions/cardio-set noteCarrier).
+  if (input.note !== undefined) {
+    const rows = await prisma.setLog.findMany({ where: { workoutLogId: log.id, assignedWorkoutExerciseId: input.aweId }, select: { id: true, setNumber: true, note: true } });
+    const carrier = noteCarrier(rows);
+    const note = cleanNote(input.note);
+    if (carrier && carrier.note !== note) await prisma.setLog.update({ where: { id: carrier.id }, data: { note } });
+  }
 
   return { workoutLogId: log.id, setLogId, startedAt };
 }

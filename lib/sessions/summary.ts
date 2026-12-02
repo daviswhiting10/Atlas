@@ -8,6 +8,8 @@ import { prisma } from "@/lib/db/client";
 import { displayName } from "@/lib/plan/catalog";
 import { loadSessionNotes } from "@/lib/sessions/notes";
 import { cardioRow, sessionMinutes } from "@/lib/sessions/length";
+import { cardioInfo } from "@/lib/sessions/cardio-set";
+import { defaultDistanceUnit, lastValues } from "@/lib/athlete/cardio-fields";
 import type { Prisma } from "@/app/generated/prisma/client";
 import type { SessionSummary } from "@/lib/actions/athlete";
 
@@ -28,8 +30,10 @@ export async function buildSessionSummary(where: Prisma.WorkoutLogWhereInput, at
         select: {
           weight: true,
           reps: true,
+          distanceM: true,
+          level: true,
           exercise: { select: { name: true, slug: true } },
-          assignedWorkoutExercise: { select: { prescribedSets: true } },
+          assignedWorkoutExercise: { select: { prescribedSets: true, mode: true, activity: true } },
         },
       },
     },
@@ -40,7 +44,16 @@ export async function buildSessionSummary(where: Prisma.WorkoutLogWhereInput, at
     if (!s.exercise || s.reps == null) continue;
     const name = displayName(s.exercise.slug, s.exercise.name);
     const timed = ((s.assignedWorkoutExercise?.prescribedSets as Array<{ unit?: string }> | null) ?? [])[0]?.unit === "secs";
-    const text = timed ? `${s.reps} sec` : s.weight != null && s.weight > 0 ? `${s.weight}×${s.reps}` : `${s.reps}`;
+    // A cardio set reads "20:00 · 3.1 mi · Level 8" (what is there).
+    const awe = s.assignedWorkoutExercise;
+    const cardio = awe ? cardioInfo({ mode: awe.mode, activity: awe.activity, unit: timed ? "secs" : "reps", name: s.exercise.name }) : null;
+    const text = cardio
+      ? lastValues({ seconds: s.reps, distanceM: s.distanceM, level: s.level, note: null }, defaultDistanceUnit(s.exercise.name), cardio.machine ? cardio.levelLabel : null)
+      : timed
+        ? `${s.reps} sec`
+        : s.weight != null && s.weight > 0
+          ? `${s.weight}×${s.reps}`
+          : `${s.reps}`;
     byName.set(name, [...(byName.get(name) ?? []), text]);
   }
   const notes = (await loadSessionNotes([{ id: log.id, clientNotes: log.clientNotes }])).get(log.id)!;

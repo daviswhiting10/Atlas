@@ -73,6 +73,7 @@ import { allDone, nextOpen } from "@/lib/sessions/flow";
 import { addPending, clearPending, isNetworkError, pendingKey, readPending } from "@/lib/sessions/pending";
 import { conflictMessage } from "@/lib/sessions/replay";
 import { rxAt, setCount, setValues } from "@/lib/sessions/coach-sets";
+import { defaultDistanceUnit, formatDistance, lastValues, levelNumber, parseDistance, parseLevel, type DistUnit } from "@/lib/athlete/cardio-fields";
 
 /** Set while the page is going away: a save cut off by a reload or close isn't a failed save. */
 let leaving = false;
@@ -114,7 +115,15 @@ type SetEntry = {
   implements: number | null;
   /** Stable for the life of the screen: saves find their set by it, whatever moved or was deleted meanwhile. */
   uid: string;
+  /** A cardio set: distance as typed, in the exercise's unit (distanceUnit), and the machine's level or incline. */
+  distance?: string;
+  level?: string;
+  /** The distance in metres: what was saved, until the field is typed in (so a save of another field never re-rounds it). */
+  distanceM?: number | null;
 };
+
+/** A cardio exercise's distance unit on this screen: metres on a rower or ski erg, miles otherwise. */
+const distanceUnit = (ex: { name: string }): DistUnit => defaultDistanceUnit(ex.name);
 
 let uidSeq = 0;
 /** A set's screen id. */
@@ -154,7 +163,9 @@ function initSetEntry(
   ps: PrescribedSet,
   suggestion: LoggerExercise["suggestion"],
   bells: LoggerExercise["implements"],
-  existing?: ExistingSetLog
+  existing?: ExistingSetLog,
+  /** A cardio exercise: the unit its distance is shown in. */
+  unit?: DistUnit
 ): SetEntry {
   const isSeconds = ps.unit === "secs";
   if (existing) {
@@ -171,6 +182,7 @@ function initSetEntry(
       completed: existing.completed,
       implements: bells == null ? null : existing.implements,
       uid: newUid(),
+      ...(unit && { distance: formatDistance(existing.distanceM, unit), distanceM: existing.distanceM, level: levelNumber(existing.level) }),
     };
   }
   const suggestedWeight =
@@ -212,7 +224,7 @@ function buildInitialState(
     const sets = Array.from({ length: setCount(ex.prescribedSets.length, exLogs) }, (_, i) => {
       const rx = rxAt(ex.prescribedSets, i, { weight: null, repMin: 0, repMax: 0, rpe: null, restSeconds: null, notes: "" });
       const existing = exLogs.find((s) => s.setNumber === rx.setNumber);
-      return initSetEntry(rx, ex.suggestion, ex.implements, existing);
+      return initSetEntry(rx, ex.suggestion, ex.implements, existing, ex.cardio ? distanceUnit(ex) : undefined);
     });
     state[ex.aweId] = { sets, noteInput: "", noteSaving: false, noteAdded: false };
   }
@@ -262,9 +274,11 @@ function describeSets(sets: Array<{ weight: number | null; bandColor?: string | 
 function LastWeek({ ex }: { ex: LoggerExercise }) {
   const fromLastWeek = ex.prevWorkoutSets.length > 0;
   const secs = ex.prescribedSets[0]?.unit === "secs";
-  const sets: Array<{ weight: number | null; bandColor?: string | null; reps: number | null }> = fromLastWeek ? ex.prevWorkoutSets : ex.lastSets;
-  const done = describeSets(sets, secs);
-  const setNotes = fromLastWeek ? ex.prevWorkoutSets.map((x) => x.note?.trim()).filter((x): x is string => !!x) : [];
+  const sets: Array<{ weight: number | null; bandColor?: string | null; reps: number | null; distanceM?: number | null; level?: number | null; note?: string | null; completed?: boolean }> = fromLastWeek ? ex.prevWorkoutSets : ex.lastSets;
+  // A cardio exercise: "20:00 · 3.1 mi · Level 8", from its first set done.
+  const firstDone = sets.find((x) => x.completed !== false);
+  const done = ex.cardio ? lastValues(firstDone ? { seconds: firstDone.reps, distanceM: firstDone.distanceM ?? null, level: firstDone.level ?? null, note: null } : null, distanceUnit(ex), ex.cardio.levelLabel) : describeSets(sets, secs);
+  const setNotes = sets.map((x) => x.note?.trim()).filter((x): x is string => !!x);
   const notes = Array.from(new Set([ex.lastNote?.trim(), ...setNotes].filter((x): x is string => !!x)));
   if (!done && notes.length === 0) return null;
   return (
@@ -832,6 +846,10 @@ export default function WorkoutLogger({
   function noteServer(entry: SetEntry) {
     if (!serverSets.current.has(entry.uid)) serverSets.current.set(entry.uid, { setLogId: entry.setLogId, completed: entry.setLogId ? entry.completed : false });
   }
+  const cardioOf = (aweId: string) => {
+    const ex = exercises.find((e) => e.aweId === aweId);
+    return ex?.cardio ? ex : null;
+  };
   function saveSet(aweId: string, exerciseId: string, uid: string, want: SetEntry, idx: number) {
     pendingSaves.current.set(uid, (pendingSaves.current.get(uid) ?? 0) + 1);
     queuedValues.current.set(uid, setValues(want));
@@ -857,6 +875,8 @@ export default function WorkoutLogger({
           note: want.note.trim() || null,
           completed: want.completed,
           implements: want.implements,
+          // A cardio set: its distance (metres) and level. Only sent for cardio, so a strength save never touches them.
+          ...(cardioOf(aweId) && { distanceM: want.distanceM ?? parseDistance(want.distance ?? "", distanceUnit(cardioOf(aweId)!)), level: parseLevel(want.level ?? "") }),
           date: logIdRef.current ? undefined : logDate, // only when this save creates the session
           expectDone: replay.current.has(uid) ? server.completed : undefined,
         });
@@ -1776,6 +1796,7 @@ export default function WorkoutLogger({
                     {!completed && <MoveButtons name={ex.name} {...moves(ex.aweId)} />}
 
                     <SetTable
+                      cardio={ex.cardio ? { unit: distanceUnit(ex), levelLabel: ex.cardio.machine ? ex.cardio.levelLabel : null } : null}
                       secs={secs}
                       bare={timedKind(ex.name, ex.notes ?? "") === "steady" ? "min" : "sec"}
                       sets={state.sets}
@@ -2179,8 +2200,14 @@ function CompactHeader({
   hold: React.HTMLAttributes<HTMLElement>;
 }) {
   const notes = Array.from(
-    new Set([ex.lastNote?.trim(), ...ex.prevWorkoutSets.map((x) => x.note?.trim())].filter((x): x is string => !!x))
+    new Set([ex.lastNote?.trim(), ...(ex.prevWorkoutSets.length > 0 ? ex.prevWorkoutSets : ex.lastSets).map((x) => x.note?.trim())].filter((x): x is string => !!x))
   );
+  // A cardio exercise's last values, with the notes ("Last time 20:00 · 3.1 mi · Level 8").
+  const lastCardio = ex.cardio ? (() => {
+    const from = ex.prevWorkoutSets.length > 0 ? ex.prevWorkoutSets : ex.lastSets.filter((x) => x.completed);
+    const x = from[0];
+    return x ? lastValues({ seconds: x.reps, distanceM: x.distanceM ?? null, level: x.level ?? null, note: null }, distanceUnit(ex), ex.cardio.levelLabel) : "";
+  })() : "";
   return (
     <div className="mb-1 min-w-0">
       <div
@@ -2198,6 +2225,11 @@ function CompactHeader({
         </div>
         <CollapseButton name={ex.name} onClick={onFold} />
       </div>
+      {lastCardio && (
+        <p className="tnum mt-1 border-l-2 border-[var(--success)]/40 pl-2 text-[12px] leading-snug text-[var(--success)]">
+          <span className="font-semibold">Last time</span> {lastCardio}
+        </p>
+      )}
       {notes.length > 0 && (
         <p className="mt-1 line-clamp-2 border-l-2 border-[var(--success)]/40 pl-2 text-[12px] italic leading-snug text-[var(--success)]">
           {notes.map((n) => `“${n}”`).join(" ")}
@@ -2399,6 +2431,7 @@ function PerHand({ idx, on, onToggle, className }: { idx: number; on: boolean; o
 const SET_GRID = "grid grid-cols-[1.5rem_2.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-center gap-1.5";
 
 function SetTable({
+  cardio,
   secs,
   bare,
   sets,
@@ -2412,6 +2445,8 @@ function SetTable({
   onRemove,
   onPerHand,
 }: {
+  /** A cardio exercise: distance (in `unit`) and, on a machine, a level beside the time, in the set's details. */
+  cardio?: { unit: DistUnit; levelLabel: string | null } | null;
   secs: boolean;
   bare: BareUnit;
   unsaved: Record<string, true>;
@@ -2442,7 +2477,9 @@ function SetTable({
           const prev = last[idx];
           // "102.5×10": breaks only before the ×, never inside a number.
           const prevLabel =
-            prev && (prev.weight != null || prev.reps != null) ? (
+            cardio && prev ? (
+              <>{[prev.reps != null ? formatClock(prev.reps) : null, prev.distanceM ? `${formatDistance(prev.distanceM, cardio.unit)} ${cardio.unit}` : null].filter(Boolean).join(" ") || "—"}</>
+            ) : prev && (prev.weight != null || prev.reps != null) ? (
               <>
                 {prev.weight != null ? prev.weight : "BW"}
                 {prev.reps != null && <span className="whitespace-nowrap">×{secs ? formatClock(prev.reps) : prev.reps}</span>}
@@ -2451,7 +2488,7 @@ function SetTable({
               "—"
             );
           const band = BAND_COLORS.find((b) => b.id === entry.bandColor);
-          const extra = Boolean(entry.note.trim() || entry.rpe);
+          const extra = Boolean(entry.note.trim() || entry.rpe || entry.distance || entry.level);
           const persist = () => entry.completed && onBlurPersist(idx);
           const open = detail === idx;
           const showDetails = open || extra || entry.completed || entry.isBand || entry.isBodyweight || idx === sets.findIndex((x) => !x.completed);
@@ -2544,6 +2581,7 @@ function SetTable({
                 <SetDetails
                   idx={idx}
                   entry={entry}
+                  cardio={cardio}
                   onChange={(patch) => onChange(idx, patch)}
                   onBlur={persist}
                   onDelete={() => {
@@ -2564,12 +2602,14 @@ function SetTable({
 function SetDetails({
   idx,
   entry,
+  cardio,
   onChange,
   onBlur,
   onDelete,
 }: {
   idx: number;
   entry: SetEntry;
+  cardio?: { unit: DistUnit; levelLabel: string | null } | null;
   onChange: (patch: Partial<SetEntry>) => void;
   onBlur: () => void;
   /** The same as holding the row: here for anyone who can't long-press. */
@@ -2580,6 +2620,7 @@ function SetDetails({
     cn("logger-cell h-8 rounded-md px-2.5 text-[13px] font-medium", on ? "bg-dusk-selected text-dusk-selected-text" : "text-ink-soft");
   return (
     <div className="my-1 ml-7 space-y-2 rounded-xl bg-ink/[0.04] p-2">
+      {cardio && <CardioCells idx={idx} entry={entry} cardio={cardio} onChange={onChange} onBlur={onBlur} />}
       <div className="flex flex-wrap items-center gap-1.5">
         <div className="flex rounded-lg border border-line p-0.5" role="group" aria-label={`Set ${idx + 1} load`}>
           <button type="button" className={seg(mode === "weight")} aria-pressed={mode === "weight"} onClick={() => onChange({ isBodyweight: false, isBand: false })}>Weight</button>
@@ -2630,6 +2671,29 @@ function SetDetails({
         <button type="button" onClick={onDelete} className="logger-quiet inline-flex items-center gap-1 py-1 text-[13px] font-medium text-[var(--destructive)]">
           <Trash2 className="h-3.5 w-3.5" /> Delete set
         </button>
+      )}
+    </div>
+  );
+}
+
+/** A cardio set's distance (in the exercise's unit) and, on a machine, its level or incline. */
+function CardioCells({ idx, entry, cardio, onChange, onBlur }: { idx: number; entry: SetEntry; cardio: { unit: DistUnit; levelLabel: string | null }; onChange: (patch: Partial<SetEntry>) => void; onBlur: () => void }) {
+  const unitName = cardio.unit === "mi" ? "miles" : cardio.unit === "km" ? "kilometres" : "metres";
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <label className="flex h-10 items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
+        <span className="w-20">
+          <NumField value={entry.distance ?? ""} onChange={(v) => onChange({ distance: v, distanceM: parseDistance(v, cardio.unit) })} onBlur={onBlur} label={`Set ${idx + 1} distance in ${unitName}`} decimal={cardio.unit !== "m"} placeholder="Distance" />
+        </span>
+        {cardio.unit}
+      </label>
+      {cardio.levelLabel && (
+        <label className="flex h-10 items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-ink-mute">
+          {cardio.levelLabel}
+          <span className="w-14">
+            <NumField value={entry.level ?? ""} onChange={(v) => onChange({ level: v })} onBlur={onBlur} label={`Set ${idx + 1} ${cardio.levelLabel.toLowerCase()}`} decimal placeholder="–" />
+          </span>
+        </label>
       )}
     </div>
   );

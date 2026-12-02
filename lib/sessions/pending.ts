@@ -14,8 +14,23 @@ export const PENDING_KEY = "atlas.pendingSets.v1";
 /** Older than this, a pending tick is forgotten (an abandoned session). */
 export const PENDING_MAX_MS = 12 * 60 * 60_000;
 
-/** `implements`: a dumbbell or kettlebell set's bells (2 = per hand), sent again with the tick. */
-export type PendingTick = { done: boolean; at: number; weight?: number | null; reps?: number | null; implements?: number | null };
+/**
+ * `implements`: a dumbbell or kettlebell set's bells (2 = per hand), sent again with the tick. `distanceM` and `level`: a
+ * cardio set's distance (metres) and its machine's level or incline. `note`: the exercise's note, on the note entry
+ * (`noteKey`), which is kept here from the moment it is typed until a save of one of the exercise's sets carries it.
+ */
+export type PendingTick = {
+  done: boolean;
+  at: number;
+  weight?: number | null;
+  reps?: number | null;
+  implements?: number | null;
+  distanceM?: number | null;
+  level?: number | null;
+  note?: string;
+  /** Values typed into a cardio set not ticked yet: put back on the screen after a reload, never sent (a tick replaces it). */
+  draft?: boolean;
+};
 type All = Record<string, Record<string, PendingTick>>;
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
 
@@ -38,6 +53,48 @@ function write(storage: Storage | null | undefined, all: All) {
 }
 
 export const pendingKey = (aweId: string, setNumber: number) => `${aweId}:${setNumber}`;
+
+/** The exercise's note, typed on the phone and not confirmed yet. Not a set: a reload's resend skips it (no set number). */
+export const noteKey = (aweId: string) => `${aweId}:note`;
+
+/** A note typed: kept until the server has it (`clearPendingNote`). It never saves on its own: it goes with a set's save. */
+export function setPendingNote(storage: Storage | null | undefined, workoutId: string, aweId: string, note: string, now = Date.now()) {
+  addPending(storage, workoutId, noteKey(aweId), { done: false, note }, now);
+}
+
+/** The server has this note: forget it, unless a newer one was typed meanwhile. */
+export function clearPendingNote(storage: Storage | null | undefined, workoutId: string, aweId: string, note: string) {
+  const all = read(storage);
+  if (all[workoutId]?.[noteKey(aweId)]?.note !== note) return;
+  delete all[workoutId][noteKey(aweId)];
+  if (Object.keys(all[workoutId]).length === 0) delete all[workoutId];
+  write(storage, all);
+}
+
+/** This workout's unconfirmed notes, by exercise (aweId). */
+export function pendingNotes(storage: Storage | null | undefined, workoutId: string, now = Date.now()): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, t] of Object.entries(readPending(storage, workoutId, now))) {
+    if (key.endsWith(":note") && typeof t.note === "string") out[key.slice(0, -":note".length)] = t.note;
+  }
+  return out;
+}
+
+/** An exercise's drafts (values typed into sets not ticked): forgotten when its sets are renumbered (a set deleted). */
+export function clearDrafts(storage: Storage | null | undefined, workoutId: string, aweId: string) {
+  const all = read(storage);
+  const mine = all[workoutId];
+  if (!mine) return;
+  for (const [k, t] of Object.entries(mine)) if (t.draft && k.startsWith(`${aweId}:`)) delete mine[k];
+  if (Object.keys(mine).length === 0) delete all[workoutId];
+  write(storage, all);
+}
+
+/** A tick kept on the phone that says something the screen's set doesn't (a value edited after the tick, not saved yet). */
+export function tickDiffers(tick: PendingTick, s: { weight: number | null; reps: number | null; implements?: number | null; distanceM?: number | null; level?: number | null }): boolean {
+  const differs = <K extends "weight" | "reps" | "implements" | "distanceM" | "level">(k: K) => tick[k] !== undefined && (tick[k] ?? null) !== (s[k] ?? null);
+  return differs("weight") || differs("reps") || differs("implements") || differs("distanceM") || differs("level");
+}
 
 /** A tap: this set should end up `done` (with these values, when the screen may not have them after a reload). */
 export function addPending(storage: Storage | null | undefined, workoutId: string, key: string, tick: Omit<PendingTick, "at">, now = Date.now()) {

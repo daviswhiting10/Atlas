@@ -13,6 +13,8 @@ import { startImplements, type Bells } from "@/lib/exercises/implements";
 import { CATALOG_BY_SLUG } from "@/lib/plan/catalog";
 import { timedHasLoad } from "@/lib/plan/timed";
 import { needsWeight } from "@/lib/sessions/check-all";
+import { cardioInfo, weightFields } from "@/lib/sessions/cardio-set";
+import type { CardioInfo } from "@/lib/athlete/cardio-fields";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -33,6 +35,9 @@ export type PrevSet = {
   reps: number | null;
   rpe: number | null;
   note: string | null;
+  /** A cardio set: metres covered, and the machine's level or incline. */
+  distanceM?: number | null;
+  level?: number | null;
 };
 
 export type LoggerExercise = {
@@ -49,6 +54,9 @@ export type LoggerExercise = {
     reps: number | null;
     rpe: number | null;
     completed: boolean;
+    distanceM?: number | null;
+    level?: number | null;
+    note?: string | null;
   }>;
   /** Sets logged in the previous occurrence of this same workout (e.g. Week 1 when currently in Week 2). */
   prevWorkoutSets: PrevSet[];
@@ -60,6 +68,8 @@ export type LoggerExercise = {
   needsWeight: boolean;
   /** What the movement looks like, when the library has it. */
   picture: Picture | null;
+  /** Logged as cardio (lib/sessions/cardio-set cardioInfo): distance and, on a machine, a level or incline beside the time. */
+  cardio: CardioInfo | null;
 };
 
 export type ExistingSetLog = {
@@ -74,6 +84,8 @@ export type ExistingSetLog = {
   note: string | null;
   completed: boolean;
   implements: number | null;
+  distanceM: number | null;
+  level: number | null;
 };
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -213,6 +225,8 @@ export default async function LogPage({
                       reps: true,
                       rpe: true,
                       note: true,
+                      distanceM: true,
+                      level: true,
                     },
                   },
                 },
@@ -254,6 +268,8 @@ export default async function LogPage({
               note: true,
               completed: true,
               implements: true,
+              distanceM: true,
+              level: true,
             },
           },
         },
@@ -286,6 +302,8 @@ export default async function LogPage({
       reps: set.reps,
       rpe: set.rpe,
       note: set.note,
+      distanceM: set.distanceM,
+      level: set.level,
     });
   }
 
@@ -321,6 +339,8 @@ export default async function LogPage({
         !bodyweight &&
         (prescribedSets[0]?.unit !== "secs" || timedHasLoad({ name: awe.exercise.name, equipment: awe.exercise.equipment, tool: cat?.tool, prescribedWeight, everLoaded: everWeighted }));
 
+      // A cardio machine, run or walk: no weight is asked for, and distance and level sit beside the time.
+      const cardio = cardioInfo({ mode: awe.mode, activity: awe.activity, unit: prescribedSets[0]?.unit === "secs" ? "secs" : "reps", name: awe.exercise.name });
       return {
         aweId: awe.id,
         exerciseId: awe.exerciseId,
@@ -334,7 +354,8 @@ export default async function LogPage({
         lastNote,
         suggestion,
         implements: startImplements(awe.exercise, lastTime.implements.get(awe.exerciseId)),
-        needsWeight: needsWeight({ loaded, name: awe.exercise.name, equipment: awe.exercise.equipment, tool: cat?.tool, prescribedWeight, everWeighted }),
+        needsWeight: weightFields(cardio, { loaded, needsWeight: needsWeight({ loaded, name: awe.exercise.name, equipment: awe.exercise.equipment, tool: cat?.tool, prescribedWeight, everWeighted }) }).needsWeight,
+        cardio,
         picture: own.get(awe.exerciseId) ?? pictureFor({ name: awe.exercise.name, gifUrl: awe.exercise.gifUrl }),
       };
     });
