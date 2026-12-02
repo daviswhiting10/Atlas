@@ -78,3 +78,20 @@ export function isNetworkError(e: unknown, online: boolean | undefined = typeof 
   if (online === false) return true;
   return e instanceof TypeError && /fetch|network|load failed|internet/i.test(e.message);
 }
+
+type GrowableSet = { setNumber: number; weight: number | null; reps: number | null; done: boolean; setLogId: string | null; implements: number | null };
+
+/**
+ * An exercise's sets grown to `setNumber`, the way Add set grows them (each new set starts as a copy of the one before
+ * it, not done and not saved). For a tick kept on the phone for a set that was added there: after a reload the page's list
+ * stops before it, and without this the tick would never be shown or sent. A list already that long is returned as it is.
+ */
+export function growTo<T extends GrowableSet>(list: T[], setNumber: number, empty: { reps: number | null; implements: number | null }): T[] {
+  if (setNumber <= list.length) return list;
+  const out = [...list];
+  while (out.length < setNumber) {
+    const last = out[out.length - 1];
+    out.push({ setNumber: out.length + 1, weight: last?.weight ?? null, reps: last?.reps ?? empty.reps, done: false, setLogId: null, implements: last ? last.implements : empty.implements } as T);
+  }
+  return out;
+}

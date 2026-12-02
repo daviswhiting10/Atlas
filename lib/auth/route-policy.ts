@@ -25,6 +25,11 @@ export const ATHLETE_IMPORT_PATH = "/api/athlete/plan-import";
 /** "What did you do?" on Today: the words read into a workout to confirm (an AI call: a guest gets 5 a day, capped in the route). */
 export const PROMPT_LOG_PATH = "/api/sessions/from-prompt";
 export const SET_PASSWORD_PATH = "/set-password";
+/**
+ * Opening the app: a signed-in "/" (the home-screen icon's start page) comes here, and it goes straight into the logger of a
+ * session started today and not finished, else home (lib/sessions/launch). Any role; guests skip it.
+ */
+export const LAUNCH_PATH = "/launch";
 /** "I coach people": the self-serve coach sign-up. Public (under /start); a signed-in visitor goes home. */
 export const COACH_START_PATH = "/start/coach";
 
@@ -43,6 +48,9 @@ export type Decision =
   | { kind: "next" }
   | { kind: "redirect"; to: string }
   | { kind: "json"; status: 401 | 403; error: string };
+
+/** Where a signed-in visitor's app starts: Today for a client, the dashboard for a coach. */
+export const homeFor = (role: string) => (role === "CLIENT" ? "/today" : "/dashboard");
 
 const matches = (path: string, list: string[]) => list.some((p) => path === p || path.startsWith(p + "/"));
 
@@ -71,15 +79,19 @@ export function decide(path: string, user: RouteUser): Decision {
   if (user.guest && GUEST_BLOCKED.some((re) => re.test(path))) return { kind: "json", status: 403, error: "Not available in the demo" };
 
   const isAthlete = user.role === "CLIENT";
-  const home = isAthlete ? "/today" : "/dashboard";
+  const home = homeFor(user.role);
 
   // The set-password step: every page leads to it until a password is set (or snoozed).
   // API calls are left alone; the step's own form posts to its own page.
   if (user.needsPassword && !isApi) return path === SET_PASSWORD_PATH ? next : go(SET_PASSWORD_PATH);
   if (path === SET_PASSWORD_PATH) return go(home);
 
+  // Opening the app ("/", the installed app's start page) may go back into a workout in progress: /launch decides.
+  // Only "/" itself: a link to any other page opens that page. A guest goes home as before.
+  if (path === "/") return go(user.guest ? home : LAUNCH_PATH);
+  if (path === LAUNCH_PATH) return user.guest ? go(home) : next;
   // Signed-in visitors skip the marketing and sign-in pages.
-  if (path === "/" || path === "/login" || path === "/start" || path === COACH_START_PATH) return go(home);
+  if (path === "/login" || path === "/start" || path === COACH_START_PATH) return go(home);
 
   if (isAthlete) {
     // The athlete app talks to the server through server actions, /api/mcp, one upload route (Import a plan,
