@@ -1,24 +1,27 @@
-/** The athlete Plan tab's first screen (option B), from the plan overview: up next first, then the rest of the week. Pure. */
-import type { PlanOverview, WorkoutSummary } from "./overview";
+/**
+ * The Plan tab's words around the calendar: the week heading over the calendar week being shown, and the coach's cue
+ * under an exercise. Pure.
+ */
+import type { PlanOverview } from "./overview";
 import { BLOCK_WEEKS } from "./generator";
 
-export type WeekRow = { id: string; name: string; dot: string; meta: string; done: boolean };
+/** A plan week's phase (Foundation, Build, Peak) for a generated plan; null for any other plan. */
+function phaseOf(plan: Pick<PlanOverview, "blocks">, week: number): string | null {
+  return plan.blocks.length > 0 ? plan.blocks[Math.min(Math.floor((week - 1) / BLOCK_WEEKS), plan.blocks.length - 1)].name : null;
+}
 
-export type UpNextView = {
-  /** "Week 3 of 12 · Build". */
-  eyebrow: string;
-  next: { id: string; name: string; meta: string; lighter: boolean; lines: Array<{ name: string; rx: string; cue: string | null }>; more: number } | null;
-  /** "This week · 1 of 4 done". */
-  weekLabel: string;
-  /** This week's other workouts, in order. */
-  rows: WeekRow[];
-};
-
-const SHOWN = 3;
-const day = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" });
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const meta = (w: WorkoutSummary) => `${plural(w.exercises.length, "exercise")} · ~${w.estMinutes} min`;
-const rx = (e: WorkoutSummary["exercises"][number]) => `${e.sets} × ${e.reps}${e.weight != null ? ` at ${e.weight}` : ""}`;
+/**
+ * The heading over the calendar week being shown (lib/plan/week-grid calendarWeek says which plan weeks it holds):
+ * "Week 2 of 12 · Foundation", or "Weeks 1–2 of 12" when it holds the end of one plan week and the start of the next.
+ * The phase only when the plan has phases and one phase covers what is shown. Null when nothing is drawn in it.
+ */
+export function weekHeading(plan: Pick<PlanOverview, "blocks" | "totalWeeks">, weeks: { first: number; last: number } | null): string | null {
+  if (!weeks) return null;
+  const phase = phaseOf(plan, weeks.first);
+  const one = phase != null && phase === phaseOf(plan, weeks.last) ? phase : null;
+  const which = weeks.first === weeks.last ? `Week ${weeks.first}` : `Weeks ${weeks.first}–${weeks.last}`;
+  return [`${which} of ${plan.totalWeeks}`, one].filter(Boolean).join(" · ");
+}
 
 /** The coach's note on an exercise, as one short line for the card: the first sentence, trimmed. Nothing when empty. */
 export function cueOf(note: string | null | undefined): string | null {
@@ -26,36 +29,4 @@ export function cueOf(note: string | null | undefined): string | null {
   if (!t) return null;
   const first = t.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? t;
   return first.length > 90 ? `${first.slice(0, 89).trimEnd()}…` : first;
-}
-
-export function upNextView(plan: PlanOverview): UpNextView {
-  const week = plan.currentWeek;
-  const block = plan.blocks.length > 0 ? plan.blocks[Math.min(Math.floor((week - 1) / BLOCK_WEEKS), plan.blocks.length - 1)] : null;
-  const inWeek = plan.workouts.filter((w) => w.week === week);
-  const done = inWeek.filter((w) => w.status === "LOGGED").length;
-  const n = plan.nextUp;
-  return {
-    eyebrow: [`Week ${week} of ${plan.totalWeeks}`, block?.name].filter(Boolean).join(" · "),
-    next: n
-      ? {
-          id: n.id,
-          name: n.name,
-          meta: meta(n),
-          lighter: n.deload,
-          lines: n.exercises.slice(0, SHOWN).map((e) => ({ name: e.name, rx: rx(e), cue: cueOf(e.note) })),
-          more: Math.max(0, n.exercises.length - SHOWN),
-        }
-      : null,
-    weekLabel: `This week · ${done} of ${inWeek.length} done`,
-    rows: inWeek
-      .map((w, i) => ({ w, i }))
-      .filter(({ w }) => w.id !== n?.id)
-      .map(({ w, i }) => ({
-        id: w.id,
-        name: w.name,
-        dot: w.status === "LOGGED" ? "✓" : String(i + 1),
-        meta: w.status === "LOGGED" ? `Done · ${day(w.date)}` : w.status === "SKIPPED" ? "Skipped" : meta(w),
-        done: w.status === "LOGGED",
-      })),
-  };
 }

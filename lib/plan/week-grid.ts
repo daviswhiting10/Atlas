@@ -108,19 +108,20 @@ export function openingMonday(plan: PlanOverview, today: string, timeZone: strin
 }
 
 /**
- * The "Week N" over a calendar week: the plan week of up next when up next is drawn in it (the same number Today shows),
- * else the earliest plan week among the workouts drawn in it; null when none is.
+ * The plan weeks over a calendar week: up next's plan week when up next is drawn in it (the same number Today shows),
+ * else the first and last plan weeks among the workouts drawn in it (a plan that starts mid-week puts the end of one
+ * plan week and the start of the next in one calendar week); null when none is.
  */
-export function calendarWeek(plan: PlanOverview, monday: string, today: string, timeZone: string): number | null {
+export function calendarWeek(plan: PlanOverview, monday: string, today: string, timeZone: string): { first: number; last: number } | null {
   const s = scheduleOf(plan, today, timeZone);
   const end = addDays(monday, 7);
   const inWeek = (id: string) => {
     const d = s.dayOf.get(id);
     return d != null && d >= monday && d < end;
   };
-  if (s.next && inWeek(s.next.id)) return s.currentWeek;
+  if (s.next && inWeek(s.next.id)) return { first: s.currentWeek, last: s.currentWeek };
   const weeks = plan.workouts.filter((w) => inWeek(w.id)).map((w) => w.week);
-  return weeks.length ? Math.min(...weeks) : null;
+  return weeks.length ? { first: Math.min(...weeks), last: Math.max(...weeks) } : null;
 }
 
 /** The cell the card opens on: today's, else the plan's next workout, else the first day with something on it. */
