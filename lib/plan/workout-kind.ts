@@ -1,16 +1,19 @@
 /**
  * What kind of workout a plan day is, for the Plan week grid's icon: strength (dumbbell), cardio (shoe), or mobility
- * (stretch). It comes from the exercises: each one is cardio when it is conditioning work, mobility when it is stretching
- * or foam rolling, otherwise strength (lib/exercises/muscles). The workout's kind is the one most of its exercises are;
+ * (stretch). It comes from the exercises: each one is cardio when the logger treats it as cardio (lib/sessions/cardio-set:
+ * mode CARDIO, or timed and named like a machine or a run, walk or ride) or it is conditioning work, mobility when it is
+ * stretching or foam rolling, otherwise strength (lib/exercises/muscles). The workout's kind is the one most of its exercises are;
  * a tie goes to the first exercise's kind. Warm-up and cool-down exercises don't vote while there is main work.
  * Pure: no I/O.
  */
 import { exerciseGroup } from "@/lib/exercises/muscles";
+import { cardioInfo } from "@/lib/sessions/cardio-set";
 
 export type ExerciseKind = "strength" | "cardio" | "mobility";
 
-/** One exercise's kind, from its primary muscles. */
-export function exerciseKind(primaryMuscles: unknown): ExerciseKind {
+/** One exercise's kind: cardio by the logger's rule (when the plan row is given), else from its primary muscles. */
+export function exerciseKind(primaryMuscles: unknown, row?: Parameters<typeof cardioInfo>[0]): ExerciseKind {
+  if (row && cardioInfo(row)) return "cardio";
   const g = exerciseGroup(primaryMuscles);
   return g === "Conditioning" ? "cardio" : g === "Mobility" ? "mobility" : "strength";
 }
