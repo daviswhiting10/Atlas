@@ -89,18 +89,18 @@ export function fitDay<T extends FitExercise>(exercises: T[], minutes: number, {
 
 /**
  * An AI-written plan (lib/plan/custom-plan saveOutline), read into weeks, with every day fitted the same way. The day's
- * main work: its first exercise after any warm-up, and any run, ride or other timed piece of 10 minutes or more (the run
- * is the session). Each week is fitted on its own, since the AI writes each week's prescription.
+ * main work is its first two exercises after any warm-up, as the generator's (a run day's run comes first). Each week is
+ * fitted on its own, since the AI writes each week's prescription.
  */
 export function fitWeeks(weeks: PlanWeek[], minutes: number): PlanWeek[] {
   return weeks.map((w) => ({
     ...w,
     days: w.days.map((d) => {
-      const work = (e: (typeof d.entries)[number]) => e.section !== WARMUP && e.section !== COOLDOWN;
-      const first = d.entries.find(work) ?? d.entries[0];
+      const work = d.entries.filter((e) => e.section !== WARMUP && e.section !== COOLDOWN);
+      const main = new Set((work.length > 0 ? work : d.entries).slice(0, 2));
       const items = d.entries.map((e) => ({
         e,
-        role: e === first || (work(e) && e.rx.unit === "secs" && e.rx.repMax >= 600) ? ("main" as const) : ("accessory" as const),
+        role: main.has(e) ? ("main" as const) : ("accessory" as const),
         sets: e.rx.sets,
         unit: e.rx.unit,
         repMin: e.rx.repMin,

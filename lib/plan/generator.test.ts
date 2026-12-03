@@ -85,7 +85,9 @@ describe("generatePlan", () => {
     for (const prefs of everyCombination) {
       const seen = new Map<string, string>();
       for (const e of generatePlan(prefs).days.flatMap((d) => d.exercises)) {
-        const rx = `${e.sets}x${e.repMin}-${e.repMax}`;
+        // The same reps and rest everywhere. Sets can differ: a day trimmed to its length (lib/plan/fit) takes sets from a
+        // lift that isn't that day's main work, and keeps them on the day it leads.
+        const rx = `${e.repMin}-${e.repMax} ${e.restSeconds}s`;
         expect(seen.get(e.slug) ?? rx).toBe(rx);
         seen.set(e.slug, rx);
       }

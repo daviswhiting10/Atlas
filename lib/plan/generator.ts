@@ -485,7 +485,7 @@ export function generatePlan(input: Prefs): Plan {
   const longest = (xs: PlannedExercise[]) => Math.max(...prefs.phases.map((phase) => dayMinutes(xs.map((e) => inPhase(e, phase, prefs)))));
   const isCore = (e: PlannedExercise) => isCorePattern(CATALOG_BY_SLUG[e.slug].pattern);
   // The day's main work is its first two lifts; a lift promoted to "main" by another day trims like an accessory here.
-  const fitted = built.map((day) => {
+  const days: PlannedDay[] = built.map((day) => {
     const first = new Set(day.exercises.slice(0, 2).map((e) => e.slug));
     return {
       ...day,
@@ -496,10 +496,6 @@ export function generatePlan(input: Prefs): Plan {
       ),
     };
   });
-  // A lift trimmed on one day is trimmed the same on every day it appears (fewer sets only ever shortens a day).
-  const fewest = new Map<string, number>();
-  for (const e of fitted.flatMap((d) => d.exercises)) fewest.set(e.slug, Math.min(e.sets, fewest.get(e.slug) ?? e.sets));
-  const days: PlannedDay[] = fitted.map((day) => ({ ...day, exercises: day.exercises.map((e) => ({ ...e, sets: fewest.get(e.slug)! })) }));
 
   const estMinutes = Math.round(days.reduce((s, d) => s + estimateMinutes(d), 0) / days.length / 5) * 5;
   const g = GOALS[prefs.goal];
