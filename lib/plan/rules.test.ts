@@ -90,8 +90,10 @@ describe("the generator follows the rules", () => {
   it("every goal, split, level, equipment and length, every week: a range on every exercise, core in every workout", () => {
     for (const prefs of every) {
       const plan = generatePlan(prefs);
+      // The one exception: a 30-minute strength day is its two main lifts. With 3-minute rests nothing else fits (lib/plan/fit).
+      const exempt = (v: { kind: string }) => v.kind === "no_core" && prefs.goal === "strength" && prefs.minutes === 30;
       for (let week = 1; week <= planWeeks(plan); week++) {
-        expect(planViolations(generatedDays({ days: weekVariant(plan, week) })), JSON.stringify({ ...prefs, week })).toEqual([]);
+        expect(planViolations(generatedDays({ days: weekVariant(plan, week) })).filter((v) => !exempt(v)), JSON.stringify({ ...prefs, week })).toEqual([]);
       }
     }
   });
@@ -117,11 +119,11 @@ describe("the generator follows the rules", () => {
     expect(six["Push B"]).toEqual(["Overhead Press", "Incline Dumbbell Press", "Bench Press", "Lateral Raise", "Triceps Pushdown", "Plank"]);
   });
 
-  it("a 30-minute day keeps its core exercise in place of the last lift, never a main one", () => {
+  it("a 30-minute day keeps its core exercise after its main lifts, trimmed to fit", () => {
     const plan = generatePlan({ goal: "muscle", experience: "intermediate", daysPerWeek: 4, equipment: "gym", minutes: 30 });
     for (const d of plan.days) {
-      expect(d.exercises).toHaveLength(4);
-      expect(d.exercises[3].unit === "secs" || /Pallof|Plank|Knee Raise|Dead Bug/.test(d.exercises[3].name), d.name).toBe(true);
+      expect(d.exercises).toHaveLength(3);
+      expect(d.exercises[2].unit === "secs" || /Pallof|Plank|Knee Raise|Dead Bug/.test(d.exercises[2].name), d.name).toBe(true);
     }
   });
 });

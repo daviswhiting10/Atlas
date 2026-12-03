@@ -32,7 +32,8 @@ describe("generatePlan", () => {
       const plan = generatePlan(prefs);
       expect(plan.days).toHaveLength(prefs.daysPerWeek);
       for (const day of plan.days) {
-        expect(day.exercises.length).toBeGreaterThanOrEqual(3);
+        // A 30-minute strength day is its two main lifts (lib/plan/fit); every other day keeps at least three exercises.
+        expect(day.exercises.length).toBeGreaterThanOrEqual(prefs.goal === "strength" && prefs.minutes === 30 ? 2 : 3);
         expect(new Set(day.exercises.map((e) => e.slug)).size).toBe(day.exercises.length);
         for (const e of day.exercises) {
           expect(e.sets).toBeGreaterThanOrEqual(2);
@@ -84,7 +85,9 @@ describe("generatePlan", () => {
     for (const prefs of everyCombination) {
       const seen = new Map<string, string>();
       for (const e of generatePlan(prefs).days.flatMap((d) => d.exercises)) {
-        const rx = `${e.sets}x${e.repMin}-${e.repMax}`;
+        // The same reps and rest everywhere. Sets can differ: a day trimmed to its length (lib/plan/fit) takes sets from a
+        // lift that isn't that day's main work, and keeps them on the day it leads.
+        const rx = `${e.repMin}-${e.repMax} ${e.restSeconds}s`;
         expect(seen.get(e.slug) ?? rx).toBe(rx);
         seen.set(e.slug, rx);
       }

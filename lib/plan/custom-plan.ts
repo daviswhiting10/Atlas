@@ -53,6 +53,8 @@ export async function saveOutline(input: {
   status: "ACTIVE" | "PAUSED";
   library: boolean;
   goalText?: string | null;
+  /** The session length chosen: every day is trimmed to fit it after the AI answers (lib/plan/fit). Left out: kept as written. */
+  minutes?: number;
 }): Promise<{ assignmentId: string; programId: string; name: string }> {
   const { outline } = input;
   const grid = outlineToGrid(outline);
@@ -73,6 +75,7 @@ export async function saveOutline(input: {
     status: input.status,
     isTemplate: input.library,
     matched: found,
+    minutes: input.minutes,
   });
   await prisma.programAssignment.update({
     where: { id: saved.assignmentId },
@@ -90,7 +93,7 @@ export async function saveOutline(input: {
 export async function buildCustomPlan(input: { workspaceId: string; clientId: string; userId: string; prefs: Prefs; startDate: Date }): Promise<{ assignmentId: string; name: string } | null> {
   const outline = await writeOutline({ prefs: input.prefs, workspaceId: input.workspaceId, userId: input.userId });
   if (!outline) return null;
-  const saved = await saveOutline({ outline, clientId: input.clientId, workspaceId: input.workspaceId, startDate: input.startDate, status: "ACTIVE", library: true, goalText: input.prefs.goalText });
+  const saved = await saveOutline({ outline, clientId: input.clientId, workspaceId: input.workspaceId, startDate: input.startDate, status: "ACTIVE", library: true, goalText: input.prefs.goalText, minutes: input.prefs.minutes });
   return { assignmentId: saved.assignmentId, name: saved.name };
 }
 

@@ -301,7 +301,9 @@ async function writeDraft(scope: PlanScope, coachId: string, rawPrompt: string, 
   }
   if (!outline) throw new PlanEditError("invalid", NO_OUTLINE);
   const start = startDate ? new Date(`${startDate}T00:00:00`) : new Date();
-  const saved = await saveOutline({ outline, clientId: scope.clientId, workspaceId: scope.workspaceId, startDate: start, status: "PAUSED", library: false, goalText: prompt });
+  // Trimmed to the client's own session length when they chose one; otherwise the coach's words decide.
+  const minutes = facts.athletePrefs?.minutes ? prefs.minutes : undefined;
+  const saved = await saveOutline({ outline, clientId: scope.clientId, workspaceId: scope.workspaceId, startDate: start, status: "PAUSED", library: false, goalText: prompt, minutes });
   return { assignmentId: saved.assignmentId, name: saved.name };
 }
 

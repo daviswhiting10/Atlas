@@ -43,7 +43,7 @@ Rules:
 - A race (marathon, half marathon, 5k, 10k...): one exercise every week must be named exactly "Long Run", building toward the race (a half marathon: about 100-120 min at the peak, 2-3 weeks out), and the last week is race week.
 - Lifting days: 4-7 exercises, a main lift first, common gym names ("Romanian Deadlift", "Goblet Squat", "Lat Pulldown"). Lifts may also use "byWeek" when the goal is a skill (e.g. pull-up progressions); otherwise leave it out.
 - An injury or pain they mention: no exercise that loads it hard (a sore knee: no deep squats, lunges, jumps or box step-ups; lean on hip hinges, glute bridges, hamstring work, upper body; a bad shoulder: no overhead pressing, dips or behind-the-neck work; use landmine press, neutral-grip and cable work). Keep cardio impact sensible for a sore knee. Say in "note" what was avoided and swapped, and when to stop and see a professional.
-- Match their equipment. Fit each session in their time.
+- Match their equipment. Every session, its warm-up and the long run included, fits in their time per session: Atlas shortens anything longer. If that time is short for their race, build the long run to it and say so in "note".
 - "note" is plain words, written to them, no markdown.`;
 
 /** `context`: what's known about a coach's client (lib/plan/client-context), sent after the settings. */

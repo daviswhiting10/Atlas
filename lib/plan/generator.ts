@@ -19,6 +19,7 @@ import { CATALOG_BY_SLUG, SLOTS, type CatalogExercise, type Equipment, type Slot
 import { AREAS, CONDITIONS, interpretGoal, type Area, type Condition } from "./goal";
 import { isCorePattern } from "./rules";
 import { sessionMinutes } from "./prescription";
+import { dayMinutes, fitDay } from "./fit";
 
 export type { Area, Condition } from "./goal";
 
@@ -480,10 +481,21 @@ export function generatePlan(input: Prefs): Plan {
   const built = unifySchemes(split.days.map((t, i) => buildDay(t, split.offsets[i], prefs)), prefs);
   // Emphasis is applied after schemes are unified, so a lift keeps one
   // prescription across the week and simply gets one more set of it.
-  const days: PlannedDay[] = built.map((day) => ({
-    ...day,
-    exercises: day.exercises.map(({ slot, ...e }) => (e.unit === "reps" && emphasised(slot, prefs) ? { ...e, sets: Math.min(e.sets + 1, 5) } : e)),
-  }));
+  // Then each day is trimmed to the chosen length at its heaviest week (lib/plan/fit): 60 minutes means 60 minutes.
+  const longest = (xs: PlannedExercise[]) => Math.max(...prefs.phases.map((phase) => dayMinutes(xs.map((e) => inPhase(e, phase, prefs)))));
+  const isCore = (e: PlannedExercise) => isCorePattern(CATALOG_BY_SLUG[e.slug].pattern);
+  // The day's main work is its first two lifts; a lift promoted to "main" by another day trims like an accessory here.
+  const days: PlannedDay[] = built.map((day) => {
+    const first = new Set(day.exercises.slice(0, 2).map((e) => e.slug));
+    return {
+      ...day,
+      exercises: fitDay(
+        day.exercises.map(({ slot, ...e }) => (e.unit === "reps" && emphasised(slot, prefs) ? { ...e, sets: Math.min(e.sets + 1, 5) } : e)),
+        prefs.minutes,
+        { measure: longest, core: isCore, main: (e) => first.has(e.slug) }
+      ),
+    };
+  });
 
   const estMinutes = Math.round(days.reduce((s, d) => s + estimateMinutes(d), 0) / days.length / 5) * 5;
   const g = GOALS[prefs.goal];
@@ -528,22 +540,22 @@ export function weekVariant(plan: Plan, week: number): PlannedDay[] {
   // Periodisation follows the phase, not the position: a plan that starts at
   // Build gets Build's extra set from week one.
   const { phase } = weekInfo(plan, week);
-  return plan.days.map((day) => ({
-    ...day,
-    exercises: day.exercises.map((e) => {
-      let { sets, repMin, repMax } = e;
-      if (e.unit === "reps" && e.role === "main") {
-        if (phase !== "foundation") sets = Math.min(sets + 1, 5);
-        // Only strength plans trade reps for load in the Peak phase — and never after rehab.
-        if (phase === "peak" && plan.prefs.goal === "strength" && !plan.prefs.conditions.includes("post_rehab")) {
-          const drop = Math.min(2, repMin - 2);
-          repMin -= Math.max(drop, 0);
-          repMax -= Math.max(drop, 0);
-        }
-      }
-      return { ...e, sets, repMin, repMax };
-    }),
-  }));
+  return plan.days.map((day) => ({ ...day, exercises: day.exercises.map((e) => inPhase(e, phase, plan.prefs)) }));
+}
+
+/** An exercise as a phase prescribes it: Build and Peak add a set to the main lifts. */
+function inPhase(e: PlannedExercise, phase: Phase, prefs: ResolvedPrefs): PlannedExercise {
+  let { sets, repMin, repMax } = e;
+  if (e.unit === "reps" && e.role === "main") {
+    if (phase !== "foundation") sets = Math.min(sets + 1, 5);
+    // Only strength plans trade reps for load in the Peak phase — and never after rehab.
+    if (phase === "peak" && prefs.goal === "strength" && !prefs.conditions.includes("post_rehab")) {
+      const drop = Math.min(2, repMin - 2);
+      repMin -= Math.max(drop, 0);
+      repMax -= Math.max(drop, 0);
+    }
+  }
+  return { ...e, sets, repMin, repMax };
 }
 
 export function toPrescribedSets(e: PlannedExercise): PlannedSet[] {
