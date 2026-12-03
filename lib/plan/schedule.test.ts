@@ -83,7 +83,7 @@ describe("the day rule on the owner's plan (Mon 11/30)", () => {
     expect(openingMonday(p, TODAY, NY)).toBe("2026-11-30");
   });
   it("the calendar's Week header, Today's week, the coach's week and the You card agree: week 1", () => {
-    expect(calendarWeek(p, mondayOf(TODAY), TODAY, NY)).toBe(1);
+    expect(calendarWeek(p, mondayOf(TODAY), TODAY, NY)).toEqual({ first: 1, last: 1 });
     expect(p.currentWeek).toBe(1);
     const rows = scenario().map((w) => ({ id: w.id, order: w.order, name: w.name, scheduledDate: new Date(`${w.date}T00:00:00Z`), status: "PLANNED", done: w.status === "LOGGED" }));
     const now = new Date("2026-11-30T15:00:00Z");

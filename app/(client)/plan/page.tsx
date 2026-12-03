@@ -23,7 +23,6 @@ import { PlanView, type PlanActions } from "@/components/athlete/PlanView";
 import { PlanWeek } from "@/components/athlete/PlanWeek";
 import { changeMySessionDate, deleteMySession, offPlanSessionsBetween, reassignMySession, sessionSummary } from "@/lib/actions/athlete";
 import { WeekNotesList } from "@/components/plan/WeekNoteCard";
-import { upNextView } from "@/lib/plan/up-next";
 import { firstOffPlanDay, loadOffPlanSessions } from "@/lib/plan/off-plan-load";
 import { addDays, mondayOf } from "@/lib/plan/week-grid";
 
@@ -43,7 +42,7 @@ const ACTIONS: PlanActions = {
 };
 
 /**
- * The Plan tab (option B): up next first, with its exercises and Start, then the rest of the week,
+ * The Plan tab (option B): the plan's name, then the calendar week (named over it), the tapped day's workout and Start,
  * "All N weeks". New plan and Edit plan are the two buttons at the bottom (the header's ⋯ has neither; changing goals is making a new plan). The newest progress report is a row under the plan; the older ones are on All weeks.
  * ?view=all shows every week; ?view=edit the same with editing (not for a coached athlete).
  */
@@ -109,13 +108,10 @@ export default async function PlanPage({ searchParams }: { searchParams?: { view
   const who = { clientId: athlete.clientId, workspaceId: athlete.workspaceId, timeZone };
   const offPlanFrom = addDays(mondayOf(localDay(new Date(), timeZone)), -7);
   const [offPlan, firstOffPlan] = await Promise.all([loadOffPlanSessions({ ...who, from: offPlanFrom, to: addDays(offPlanFrom, 21) }), firstOffPlanDay(who)]);
-  const upNext = upNextView(plan);
   return (
     <div>
-      <div className="rise mb-5">
-        <p className="eyebrow">{upNext.eyebrow}</p>
-        <h1 className="mt-1.5 text-[30px] leading-[1.1] text-ink sm:text-[38px]">{plan.name}</h1>
-      </div>
+      {/* The plan's name only: the week (and its phase) is named over the calendar, for the week being shown. */}
+      <h1 className="rise mb-5 text-[30px] leading-[1.1] text-ink sm:text-[38px]">{plan.name}</h1>
       <PlanWeek offPlan={offPlan} offPlanFrom={offPlanFrom} firstOffPlan={firstOffPlan} loadOffPlan={offPlanSessionsBetween} plan={plan} today={localDay(new Date(), timeZone)} timeZone={timeZone} totalWeeks={plan.totalWeeks} summary={sessionSummary} deleteSession={deleteMySession} changeDate={changeMySessionDate} reassign={reassignMySession} />
       {plan.weekNotes.length > 0 && (
         <div className="mt-6 max-w-3xl">

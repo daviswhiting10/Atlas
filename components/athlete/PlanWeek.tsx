@@ -5,7 +5,7 @@ import { PendingLink } from "@/components/nav/PendingLink";
 import Link from "next/link";
 import { Check, Plus, ChevronLeft, ChevronRight, Dumbbell, Footprints, PersonStanding } from "lucide-react";
 import type { PlanOverview, WorkoutSummary } from "@/lib/plan/overview";
-import { cueOf } from "@/lib/plan/up-next";
+import { cueOf, weekHeading } from "@/lib/plan/up-next";
 import { addDays, calendarWeek, defaultDay, openingMonday, weekBounds, weekGrid, weekRange, type DayCell, type DayItem } from "@/lib/plan/week-grid";
 import { cn } from "@/lib/utils";
 import type { SessionSummary } from "@/lib/actions/athlete";
@@ -72,8 +72,9 @@ export function PlanWeek({ plan, today, timeZone = "UTC", totalWeeks, base = "",
   const sessions = [...offPlan, ...more.filter((x) => !offPlan.some((y) => y.id === x.id))].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
   const grid = weekGrid(plan, monday, today, timeZone, sessions);
   const bounds = weekBounds(plan, today, timeZone, firstOffPlan);
-  // Labelled by the plan week of up next when it is drawn here (the week Today shows), else of the workouts drawn here.
-  const week = calendarWeek(plan, monday, today, timeZone);
+  // The one heading that names a week on this screen, so it is always the week being shown: up next's plan week when it is
+  // drawn here (the week Today shows), else the plan weeks of the workouts drawn here.
+  const week = weekHeading({ blocks: plan.blocks, totalWeeks }, calendarWeek(plan, monday, today, timeZone));
   const thisWeek = monday <= today && today < addDays(monday, 7);
   const [pick, setPick] = useState<number | null>(null);
   const cells = grid?.cells ?? [];
@@ -93,7 +94,7 @@ export function PlanWeek({ plan, today, timeZone = "UTC", totalWeeks, base = "",
         <p className="text-center text-[15px] font-semibold leading-tight text-ink">
           {weekRange(monday)}
           {(week != null || thisWeek) && (
-            <span className="block text-[12px] font-medium text-ink-mute">{[week != null && `Week ${week} of ${totalWeeks}`, thisWeek && "This week"].filter(Boolean).join(" · ")}</span>
+            <span className="block text-[12px] font-medium text-ink-mute">{[week, thisWeek && "This week"].filter(Boolean).join(" · ")}</span>
           )}
         </p>
         <button type="button" onClick={() => go(1)} disabled={monday >= bounds.last} aria-label="Next week" className="press flex h-11 w-11 items-center justify-center rounded-full border border-line text-ink-soft disabled:opacity-30">

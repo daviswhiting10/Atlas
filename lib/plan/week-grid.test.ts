@@ -58,10 +58,18 @@ describe("the Plan week grid: a calendar week", () => {
     );
     expect(ids(weekGrid(sat, "2026-11-16", "2026-11-24", NY))).toEqual(["-", "-", "-", "-", "-", "d1", "d2"]);
     expect(ids(weekGrid(sat, "2026-11-23", "2026-11-24", NY))).toEqual(["-", "d3+d4", "d5", "d6", "-", "e1", "-"]);
-    expect(calendarWeek(sat, "2026-11-23", "2026-11-24", NY)).toBe(1); // up next (d5) is drawn here
-    expect(calendarWeek(sat, "2026-11-16", "2026-11-24", NY)).toBe(1); // d1 and d2
+    expect(calendarWeek(sat, "2026-11-23", "2026-11-24", NY)).toEqual({ first: 1, last: 1 }); // up next (d5) is drawn here
+    expect(calendarWeek(sat, "2026-11-16", "2026-11-24", NY)).toEqual({ first: 1, last: 1 }); // d1 and d2
     expect(calendarWeek(sat, "2026-11-30", "2026-11-24", NY)).toBeNull(); // nothing drawn
     expect(weekBounds(sat, "2026-11-24", NY)).toEqual({ first: "2026-11-16", last: "2026-11-23" });
+  });
+  it("a calendar week that holds the end of one plan week and the start of the next, without up next, names both", () => {
+    // Six days a week from Wednesday 12/2: plan week 1 runs Wed 12/2 to Mon 12/7, week 2 from Wed 12/9. Today is 12/2.
+    const days = ["02", "03", "04", "05", "06", "07"];
+    const wed = plan([...days.map((d, i) => wo(`a${i}`, 1, "PLANNED", `2026-12-${d}`)), ...["09", "10", "11", "12", "13", "14"].map((d, i) => wo(`b${i}`, 2, "PLANNED", `2026-12-${d}`))], "2026-12-02");
+    expect(calendarWeek(wed, "2026-11-30", "2026-12-02", NY)).toEqual({ first: 1, last: 1 });
+    expect(calendarWeek(wed, "2026-12-07", "2026-12-02", NY)).toEqual({ first: 1, last: 2 }); // Mon 12/7 is week 1; Wed on, week 2
+    expect(calendarWeek(wed, "2026-12-14", "2026-12-02", NY)).toEqual({ first: 2, last: 2 });
   });
   it("an empty week has no grid", () => {
     expect(weekGrid(plan(four), "2026-06-01", "2026-11-25", "UTC")).toBeNull();
