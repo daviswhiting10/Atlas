@@ -21,7 +21,8 @@ vi.mock("react", async (orig) => ({ ...(await orig<typeof import("react")>()), c
 vi.mock("@/lib/email", () => ({ sendEmail }));
 // createGuest would otherwise clear out old guests on the dev database as a side effect.
 vi.mock("@/lib/guest-cleanup", async (orig) => ({ ...(await orig<typeof import("@/lib/guest-cleanup")>()), cleanupExpiredGuests: vi.fn(async () => 0) }));
-vi.mock("@/lib/ai/client", () => new Proxy({}, { get: () => aiCalls }));
+// Every export is the spy; not `then`, or the mocked module reads as a promise (vitest 4 awaits it).
+vi.mock("@/lib/ai/client", () => new Proxy({}, { get: (_, key) => (key === "then" ? undefined : aiCalls) }));
 
 const RUN = !!process.env.ATLAS_DB_TEST;
 
@@ -112,6 +113,9 @@ describe.skipIf(!RUN)("a guest can't reach another workspace", () => {
     await c("coachSetLighterWeeks", () => coach.coachSetLighterWeeks(qa.client, qa.assignment, true));
     await c("generateDraftPlan", () => coach.generateDraftPlan({ clientId: qa.client, prefs: {}, startDate: day }));
     await c("draftFromTemplate", () => coach.draftFromTemplate({ programId: qa.program, clientId: qa.client, startDate: day }));
+    await c("writeDraftPlan", () => coach.writeDraftPlan({ clientId: qa.client, prompt: "4 days a week, fat loss" }));
+    await c("regenerateDraftPlan", () => coach.regenerateDraftPlan({ clientId: qa.client, assignmentId: qa.assignment, prompt: "4 days a week" }));
+    await c("saveDraftToLibrary", () => coach.saveDraftToLibrary({ clientId: qa.client, assignmentId: qa.assignment }));
     await c("assignDraftPlan", () => coach.assignDraftPlan({ clientId: qa.client, assignmentId: qa.assignment, startDate: day }));
     await c("discardDraftPlan", () => coach.discardDraftPlan({ clientId: qa.client, assignmentId: qa.assignment }));
     await c("deletePlan", () => coach.deletePlan({ clientId: qa.client, assignmentId: qa.assignment }));

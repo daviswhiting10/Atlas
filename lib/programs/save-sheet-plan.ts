@@ -32,6 +32,8 @@ export async function saveProgramFromGrid(input: {
   loadsAsTargets?: boolean;
   /** Names already matched (an AI's plan, matched to the person's history first: resolveForClient). The rest are resolved here. */
   matched?: Map<string, { id: string }>;
+  /** false: a program for this one plan (a coach's AI draft), not in My programs. Default true. */
+  isTemplate?: boolean;
 }): Promise<{ programId: string; weeks: PlanWeek[]; lastLoggedWeek: number; exercises: number }> {
   const { weeks, lastLoggedWeek } = shapeSheet(input.grid, input.context ?? NO_CONTEXT);
 
@@ -77,7 +79,7 @@ export async function saveProgramFromGrid(input: {
         }),
       })),
     })),
-  });
+  }, undefined, { isTemplate: input.isTemplate ?? true });
   return { programId: program.id, weeks, lastLoggedWeek, exercises: names.length };
 }
 
@@ -96,6 +98,8 @@ export async function saveSheetPlan(input: {
   /** A load in a week's cell is that week's target weight (an athlete's own plan), not a session done. */
   loadsAsTargets?: boolean;
   matched?: Map<string, { id: string }>;
+  /** false: the program is this plan's alone (a coach's AI draft), not in My programs. Default true. */
+  isTemplate?: boolean;
   /** "PAUSED" (the default): a coach's draft to check. "ACTIVE": the live plan now; an earlier live plan is finished. */
   status?: "PAUSED" | "ACTIVE";
   today?: Date;

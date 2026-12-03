@@ -21,12 +21,17 @@ const Input = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
-export type IntakeResult = { ok: true; clientId: string } | { ok: false; error: string };
+/** `assignmentId`: the draft made from the chosen program, to open for review (/clients/{clientId}/programs/{assignmentId}). */
+export type IntakeResult = { ok: true; clientId: string; assignmentId?: string } | { ok: false; error: string };
 
 /**
  * Save an intake: the goal tag (which sets the client's goal), a paragraph
- * of notes, and optionally a program from the library given to the client
- * as their live plan. Everything is scoped to the signed-in coach.
+ * of notes, and optionally a program from the library, which becomes a draft
+ * plan for the coach to check and assign: nothing reaches the client until
+ * Assign. Everything is scoped to the signed-in coach.
+ *
+ * "Write one for me" saves the intake with no program, then calls writeDraftPlan (lib/actions/coach-plan) with
+ * intakePrompt(goal, notes): a draft needs the client to exist first.
  */
 export async function saveIntake(raw: z.input<typeof Input>): Promise<IntakeResult> {
   const session = await auth();
@@ -56,22 +61,19 @@ export async function saveIntake(raw: z.input<typeof Input>): Promise<IntakeResu
       data: { clientId: id, sourceType: INTAKE_NOTE_SOURCE, parsedData: { tag, notes } },
     });
 
+    let assignmentId: string | undefined;
     if (programId) {
       const program = await prisma.program.findFirst({ where: { id: programId, workspaceId, deletedAt: null }, select: { id: true } });
       if (!program) return { ok: false, error: "That program isn't in your library." };
       const start = startDate ? new Date(`${startDate}T00:00:00`) : new Date(new Date().setHours(0, 0, 0, 0));
-      const assignment = await assignProgram(workspaceId, program.id, id, start);
-      // The new program is the client's plan now; any earlier one is finished (its history stays).
-      await prisma.programAssignment.updateMany({
-        where: { clientId: id, workspaceId, status: "ACTIVE", NOT: { id: assignment.id } },
-        data: { status: "COMPLETED" },
-      });
+      // A draft (PAUSED): their live plan, if any, stays live until the coach assigns this one (assignDraftPlan).
+      assignmentId = (await assignProgram(workspaceId, program.id, id, start, undefined, "PAUSED")).id;
     }
 
     revalidatePath(`/clients/${id}`);
     revalidatePath("/clients");
     revalidatePath("/log");
-    return { ok: true, clientId: id };
+    return { ok: true, clientId: id, ...(assignmentId && { assignmentId }) };
   } catch (err) {
     if (err instanceof ClientLimitError) return { ok: false, error: err.message };
     console.error("[intake]", err);

@@ -15,8 +15,14 @@ import { z } from "zod";
 import { TARGET_LIMIT_MESSAGE } from "@/lib/sessions/duration";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
-import { assignProgram } from "@/lib/db/programs";
+import { assignProgram, upsertProgram } from "@/lib/db/programs";
 import { normalizePrefs } from "@/lib/plan/generator";
+import { AICapError } from "@/lib/coach/self-serve-rules";
+import { COACH_PLAN_FEATURE, saveOutline, writeOutline } from "@/lib/plan/custom-plan";
+import { PROMPT_MAX, clientContext, scrubPersonal } from "@/lib/plan/client-context";
+import { loadClientFacts } from "@/lib/plan/client-facts";
+import { weekOf } from "@/lib/athlete/sessions";
+import { isGuestEmail } from "@/lib/guest-rules";
 import { createPlanForClient, ensureCatalog } from "@/lib/plan/persist";
 import {
   LIMITS,
@@ -39,7 +45,8 @@ import { inviteClient, notInvited } from "@/lib/clients/invite";
 import { forgetAdded, recordAdded } from "@/lib/sessions/added-store";
 import { requestDay } from "@/lib/sessions/request-day";
 
-export type CoachResult<T = unknown> = ({ ok: true } & T) | { ok: false; error: string };
+/** `code: "ai_cap"`: the day's AI requests are used up (self-serve coaches); `error` is the message to show as written. */
+export type CoachResult<T = unknown> = ({ ok: true } & T) | { ok: false; error: string; code?: "ai_cap" };
 
 const DAY_MS = 86_400_000;
 const Ref = z.string().min(1).max(64);
@@ -49,7 +56,7 @@ async function requireCoach() {
   const session = await auth();
   const workspaceId = session?.user?.workspaceId;
   if (!session?.user?.id || !workspaceId || session.user.role === "CLIENT") throw new Error("Unauthorized");
-  return { workspaceId, userId: session.user.id };
+  return { workspaceId, userId: session.user.id, guest: isGuestEmail(session.user.email ?? "") };
 }
 
 /** The client must be in the coach's workspace; the plan, when named, must be that client's. */
@@ -78,6 +85,8 @@ async function run<T extends object>(fn: () => Promise<T | void>): Promise<Coach
     return { ok: true, ...((await fn()) ?? ({} as T)) };
   } catch (err) {
     if (err instanceof PlanEditError) return { ok: false, error: err.message };
+    // "That's today's 25 AI requests. More tomorrow.", as written.
+    if (err instanceof AICapError) return { ok: false, error: err.message, code: "ai_cap" };
     if (err instanceof z.ZodError) return { ok: false, error: "That doesn't look right. Check the values and try again." };
     console.error("[coach plan]", err);
     return { ok: false, error: "Couldn't save that change. Please try again." };
@@ -247,11 +256,144 @@ export async function draftFromTemplate(raw: { programId: string; clientId: stri
   return run(async () => {
     const input = z.object({ programId: Ref, clientId: Ref, startDate: IsoDay }).parse(raw);
     const scope = await scopeFor(input.clientId);
-    const assignment = await assignProgram(scope.workspaceId, input.programId, scope.clientId, new Date(`${input.startDate}T00:00:00`));
-    // assignProgram makes a live plan; hold it as a draft until the coach assigns it.
-    await prisma.programAssignment.update({ where: { id: assignment.id }, data: { status: "PAUSED" } });
+    // A draft from the start: never the client's live plan, even for a moment, until the coach assigns it.
+    const assignment = await assignProgram(scope.workspaceId, input.programId, scope.clientId, new Date(`${input.startDate}T00:00:00`), undefined, "PAUSED");
     refresh(scope.clientId, assignment.id);
     return { assignmentId: assignment.id };
+  });
+}
+
+// ── Write a plan with the AI ("Describe it", intake's "Write one for me") ─────
+
+const Prompt = z.string().max(PROMPT_MAX * 2);
+const NO_OUTLINE = "Couldn't write a plan from that. Try again, or say it another way.";
+const AI_FAILED = "Couldn't write the plan this time. Try again.";
+
+/** The coach whose AI call this is. The demo (a guest) never calls the AI, as GUEST_BLOCKED keeps it off /api/ai. */
+async function aiCoach(): Promise<string> {
+  const { userId, guest } = await requireCoach();
+  if (guest) throw new PlanEditError("invalid", "Not available in the demo");
+  return userId;
+}
+
+/**
+ * The AI's plan for this client, saved as a draft (PAUSED, its own program kept out of My programs): nothing reaches the
+ * client until the coach assigns it. The AI call is the coach's (their user id and workspace), so it counts against the
+ * coach's daily AI cap. Sent: the prompt and what's known about the client (lib/plan/client-context), never their name,
+ * email, phone or birthday. A failed generation writes nothing.
+ */
+async function writeDraft(scope: PlanScope, coachId: string, rawPrompt: string, startDate?: string): Promise<{ assignmentId: string; name: string }> {
+  const prompt = rawPrompt.replace(/[ \t]+/g, " ").trim().slice(0, PROMPT_MAX);
+  if (prompt.length < 3) throw new PlanEditError("invalid", "Describe the plan first.");
+  const facts = await loadClientFacts({ id: scope.clientId, workspaceId: scope.workspaceId });
+  const context = clientContext(prompt, facts);
+  const prefs = {
+    ...normalizePrefs({ ...(facts.athletePrefs ?? {}), daysPerWeek: context.daysPerWeek, equipment: context.equipment }),
+    goalText: scrubPersonal(prompt, facts.fullName),
+  };
+  let outline;
+  try {
+    outline = await writeOutline({ prefs, context: context.text, workspaceId: scope.workspaceId, userId: coachId, feature: COACH_PLAN_FEATURE });
+  } catch (err) {
+    if (err instanceof AICapError) throw err;
+    console.error("[coach plan] AI", err);
+    throw new PlanEditError("invalid", AI_FAILED);
+  }
+  if (!outline) throw new PlanEditError("invalid", NO_OUTLINE);
+  const start = startDate ? new Date(`${startDate}T00:00:00`) : new Date();
+  const saved = await saveOutline({ outline, clientId: scope.clientId, workspaceId: scope.workspaceId, startDate: start, status: "PAUSED", library: false, goalText: prompt });
+  return { assignmentId: saved.assignmentId, name: saved.name };
+}
+
+/**
+ * "Describe it" (and intake's "Write one for me", after saveIntake): the AI writes a draft from the coach's words and
+ * what's known about the client. 15-50 s. Returns the draft to open (/clients/{clientId}/programs/{assignmentId}).
+ */
+export async function writeDraftPlan(raw: { clientId: string; prompt: string; startDate?: string }): Promise<CoachResult<{ assignmentId: string; name: string }>> {
+  return run(async () => {
+    const input = z.object({ clientId: Ref, prompt: Prompt, startDate: IsoDay.optional() }).parse(raw);
+    const scope = await scopeFor(input.clientId);
+    const draft = await writeDraft(scope, await aiCoach(), input.prompt, input.startDate);
+    refresh(scope.clientId, draft.assignmentId);
+    return draft;
+  });
+}
+
+/**
+ * Regenerate: a new draft from the same (or edited) words. The new one is written first and the old one discarded after,
+ * so a failed generation keeps the old draft as it was. `prompt` left out: the words the old draft was written from.
+ */
+export async function regenerateDraftPlan(raw: { clientId: string; assignmentId: string; prompt?: string }): Promise<CoachResult<{ assignmentId: string; name: string }>> {
+  return run(async () => {
+    const input = z.object({ clientId: Ref, assignmentId: Ref, prompt: Prompt.optional() }).parse(raw);
+    const scope = await scopeFor(input.clientId, input.assignmentId);
+    const userId = await aiCoach();
+    const old = await prisma.programAssignment.findFirst({ where: { id: input.assignmentId, clientId: scope.clientId, workspaceId: scope.workspaceId, status: "PAUSED" }, select: { id: true, goalText: true } });
+    if (!old) throw new PlanEditError("not_found", "That draft has already been assigned or removed.");
+    const prompt = input.prompt?.trim() ? input.prompt : old.goalText ?? "";
+    const draft = await writeDraft(scope, userId, prompt);
+    try {
+      await discardDraft(scope, old.id);
+    } catch (err) {
+      // The new draft stands; the old one is still there to discard by hand.
+      console.error("[coach plan] regenerate: old draft not discarded", err);
+    }
+    refresh(scope.clientId, draft.assignmentId);
+    return draft;
+  });
+}
+
+/** Coach goal codes as the library's category tags (lib/programs/categories), so a saved program files under its goal. */
+const CATEGORY_OF_GOAL: Record<string, string> = { weight_loss: "Weight Loss", hypertrophy: "Hypertrophy", performance: "Strength", pain_mgmt: "Corrective", general: "General Fitness" };
+
+/**
+ * "Save to My programs": the plan as it stands now (the coach's edits included) becomes a library program, one block per
+ * week, each workout on its day. Not kept: workout and week notes, and an exercise's cardio mode (a program has no place
+ * for them); the plan's note becomes the program's description. The plan itself is unchanged.
+ */
+export async function saveDraftToLibrary(raw: { clientId: string; assignmentId: string }): Promise<CoachResult<{ programId: string; name: string }>> {
+  return run(async () => {
+    const input = z.object({ clientId: Ref, assignmentId: Ref }).parse(raw);
+    const scope = await scopeFor(input.clientId, input.assignmentId);
+    const plan = await prisma.programAssignment.findFirstOrThrow({
+      where: { id: input.assignmentId, clientId: scope.clientId, workspaceId: scope.workspaceId },
+      select: {
+        name: true,
+        notes: true,
+        startDate: true,
+        client: { select: { primaryGoal: true } },
+        assignedWorkouts: {
+          orderBy: [{ scheduledDate: "asc" }, { order: "asc" }],
+          select: { name: true, scheduledDate: true, exercises: { orderBy: { order: "asc" }, select: { exerciseId: true, prescribedSets: true, notes: true, section: true } } },
+        },
+      },
+    });
+    if (plan.assignedWorkouts.length === 0) throw new PlanEditError("invalid", "This plan has no workouts to save.");
+    const start = new Date(plan.startDate);
+    start.setHours(0, 0, 0, 0);
+    const weeks = Math.max(...plan.assignedWorkouts.map((w) => weekOf(w.scheduledDate.getTime(), start.getTime())));
+    const blocks = Array.from({ length: weeks }, (_, i) => ({ name: `Week ${i + 1}`, order: i + 1, weeks: 1, workouts: [] as Array<{ name: string; dayOfWeek: number; order: number; exercises: Array<{ exerciseId: string; order: number; prescribedSets: never; notes: string | null; section: string | null }> }> }));
+    for (const w of plan.assignedWorkouts) {
+      const week = weekOf(w.scheduledDate.getTime(), start.getTime());
+      const day = Math.round((new Date(w.scheduledDate).setHours(0, 0, 0, 0) - start.getTime()) / DAY_MS) - (week - 1) * 7 + 1;
+      const block = blocks[week - 1];
+      block.workouts.push({
+        name: w.name,
+        dayOfWeek: Math.min(7, Math.max(1, day)),
+        order: block.workouts.length + 1,
+        exercises: w.exercises.map((e, j) => ({ exerciseId: e.exerciseId, order: j + 1, prescribedSets: e.prescribedSets as never, notes: e.notes, section: e.section })),
+      });
+    }
+    const goal = CATEGORY_OF_GOAL[plan.client.primaryGoal ?? ""];
+    const program = await upsertProgram(scope.workspaceId, {
+      name: plan.name.slice(0, 120),
+      description: plan.notes ?? null,
+      goalTags: { goals: goal ? [goal] : [], conditions: [] },
+      blocks,
+    });
+    revalidatePath("/programs");
+    revalidatePath("/intake");
+    return { programId: program.id, name: program.name };
   });
 }
 
@@ -315,26 +457,30 @@ export async function discardDraftPlan(raw: { clientId: string; assignmentId: st
   return run(async () => {
     const input = z.object({ clientId: Ref, assignmentId: Ref }).parse(raw);
     const scope = await scopeFor(input.clientId, input.assignmentId);
-    const draft = await prisma.programAssignment.findFirst({
-      where: { id: input.assignmentId, clientId: scope.clientId, workspaceId: scope.workspaceId, status: "PAUSED" },
-      select: { id: true, sourceProgram: { select: { id: true, isTemplate: true, _count: { select: { assignments: true } } } } },
-    });
-    if (!draft) throw new PlanEditError("not_found", "Only an unassigned draft can be discarded.");
-    await prisma.$transaction(async (tx) => {
-      // A draft can only have logged sessions if they came in with it (a sheet import): they go with it,
-      // so importing the sheet again never doubles the history.
-      const imported = await tx.workoutLog.findMany({ where: { assignedWorkout: { programAssignmentId: draft.id } }, select: { id: true } });
-      if (imported.length > 0) {
-        await tx.setLog.deleteMany({ where: { workoutLogId: { in: imported.map((l) => l.id) } } });
-        await tx.workoutLog.deleteMany({ where: { id: { in: imported.map((l) => l.id) } } });
-      }
-      await tx.programAssignment.delete({ where: { id: draft.id } });
-      // A program generated for this draft alone goes with it; a library program stays.
-      if (!draft.sourceProgram.isTemplate && draft.sourceProgram._count.assignments === 1) {
-        await tx.program.delete({ where: { id: draft.sourceProgram.id } });
-      }
-    });
+    await discardDraft(scope, input.assignmentId);
     refresh(scope.clientId);
+  });
+}
+
+async function discardDraft(scope: PlanScope, assignmentId: string) {
+  const draft = await prisma.programAssignment.findFirst({
+    where: { id: assignmentId, clientId: scope.clientId, workspaceId: scope.workspaceId, status: "PAUSED" },
+    select: { id: true, sourceProgram: { select: { id: true, isTemplate: true, _count: { select: { assignments: true } } } } },
+  });
+  if (!draft) throw new PlanEditError("not_found", "Only an unassigned draft can be discarded.");
+  await prisma.$transaction(async (tx) => {
+    // A draft can only have logged sessions if they came in with it (a sheet import): they go with it,
+    // so importing the sheet again never doubles the history.
+    const imported = await tx.workoutLog.findMany({ where: { assignedWorkout: { programAssignmentId: draft.id } }, select: { id: true } });
+    if (imported.length > 0) {
+      await tx.setLog.deleteMany({ where: { workoutLogId: { in: imported.map((l) => l.id) } } });
+      await tx.workoutLog.deleteMany({ where: { id: { in: imported.map((l) => l.id) } } });
+    }
+    await tx.programAssignment.delete({ where: { id: draft.id } });
+    // A program generated for this draft alone goes with it; a library program stays.
+    if (!draft.sourceProgram.isTemplate && draft.sourceProgram._count.assignments === 1) {
+      await tx.program.delete({ where: { id: draft.sourceProgram.id } });
+    }
   });
 }
 

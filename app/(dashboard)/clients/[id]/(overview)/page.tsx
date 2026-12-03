@@ -26,6 +26,11 @@ import { ClientGlance } from "@/components/coach/ClientGlance";
 import { glanceStats, lastDays } from "@/lib/coach/glance";
 import { overallProgress } from "@/lib/progress/overall";
 import { ClientDetail } from "../ClientDetail";
+import { draftPromptFor } from "@/lib/plan/client-facts";
+import { isGuestEmail } from "@/lib/guest-rules";
+
+// "Describe it", "Write one for me" and Regenerate call the AI here (lib/actions/coach-plan): 15-50 s, as plan-from-sheet.
+export const maxDuration = 120;
 
 
 export const metadata: Metadata = { title: "Client" };
@@ -38,7 +43,7 @@ export default async function ClientPage({ params }: { params: { id: string } })
   // The client's details load with the charts, on the server: the page no longer waits for a second fetch from the browser.
   // The calendar's read is scoped to this workspace too, and isn't shown unless the client is found.
   const timeZone = safeTimeZone(cookies().get(TZ_COOKIE)?.value);
-  const [progress, details, calendar, reports, latest, week] = await Promise.all([
+  const [progress, details, calendar, reports, latest, week, draftPrompt] = await Promise.all([
     loadClientProgress(params.id, workspaceId),
     getClient(params.id, workspaceId),
     loadCalendar({ clientId: params.id, workspaceId, timeZone, viewer: { kind: "coach", clientId: params.id } }),
@@ -48,6 +53,8 @@ export default async function ClientPage({ params }: { params: { id: string } })
     loadLatestSession({ clientId: params.id, workspaceId, timeZone }),
     // This plan week: workouts done of planned, and the lifts the plan leads with.
     loadWeek({ clientId: params.id, workspaceId }),
+    // The goal and the latest intake note: where "Describe it" starts.
+    draftPromptFor({ id: params.id, workspaceId }),
   ]);
   if (!progress || !details) notFound();
   // Where the client is with the app: invited, opened, password set (worked out from their login; nothing stored).
@@ -65,6 +72,8 @@ export default async function ClientPage({ params }: { params: { id: string } })
   return (
     <ClientDetail
       glance={glance}
+      draftPrompt={draftPrompt}
+      canWrite={!isGuestEmail(session?.user?.email ?? "")}
       // The same JSON /api/clients/[id] sends (dates as strings).
       initial={JSON.parse(JSON.stringify(details))}
       // Nothing to chart yet (a thin history): no Progress tab; the page opens on Sessions.

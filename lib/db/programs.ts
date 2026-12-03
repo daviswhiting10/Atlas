@@ -44,7 +44,9 @@ const newId = () => randomUUID().replace(/-/g, "");
 export async function upsertProgram(
   workspaceId: string,
   data: ProgramBody,
-  existingId?: string
+  existingId?: string,
+  /** isTemplate false: a program made for one client's plan (a coach's AI draft), kept out of My programs. New programs only. */
+  opts: { isTemplate?: boolean } = {}
 ) {
   const durationWeeks = data.blocks.reduce((sum, b) => sum + b.weeks, 0);
 
@@ -68,7 +70,7 @@ export async function upsertProgram(
             description: data.description ?? null,
             goalTags: data.goalTags ?? undefined,
             durationWeeks,
-            isTemplate: true,
+            isTemplate: opts.isTemplate ?? true,
           },
         });
 
