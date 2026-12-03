@@ -15,6 +15,7 @@ import { savedRange } from "./plan-rules";
 import { type PlanWeek, type SheetGrid } from "./sheet-plan";
 import { dayDate, planStart, shapeSheet } from "./sheet-summary";
 import { NO_CONTEXT, type PlanContext } from "./plan-context";
+import { fitWeeks } from "@/lib/plan/fit";
 
 export type SavedSheetPlan = { assignmentId: string; programId: string; weeks: number; days: number; weeksDone: number; sessionsLogged: number; exercises: number };
 
@@ -34,8 +35,11 @@ export async function saveProgramFromGrid(input: {
   matched?: Map<string, { id: string }>;
   /** false: a program for this one plan (a coach's AI draft), not in My programs. Default true. */
   isTemplate?: boolean;
+  /** An AI-written plan: every day trimmed to this session length (lib/plan/fit). A file's plan is kept as written. */
+  minutes?: number;
 }): Promise<{ programId: string; weeks: PlanWeek[]; lastLoggedWeek: number; exercises: number }> {
-  const { weeks, lastLoggedWeek } = shapeSheet(input.grid, input.context ?? NO_CONTEXT);
+  const shaped = shapeSheet(input.grid, input.context ?? NO_CONTEXT);
+  const { weeks, lastLoggedWeek } = input.minutes ? { ...shaped, weeks: fitWeeks(shaped.weeks, input.minutes) } : shaped;
 
   const names = Array.from(new Set(weeks.flatMap((w) => w.days.flatMap((d) => d.entries.map((e) => e.exercise)))));
   // Never a plan with nothing in it: the read step refuses this first, with a message for the coach.
@@ -103,6 +107,8 @@ export async function saveSheetPlan(input: {
   /** "PAUSED" (the default): a coach's draft to check. "ACTIVE": the live plan now; an earlier live plan is finished. */
   status?: "PAUSED" | "ACTIVE";
   today?: Date;
+  /** See saveProgramFromGrid. */
+  minutes?: number;
 }): Promise<SavedSheetPlan> {
   const { programId, weeks, lastLoggedWeek, exercises } = await saveProgramFromGrid(input);
   const program = { id: programId };

@@ -57,11 +57,12 @@ describe("simulateDemoHistory", () => {
     expect(demo.logs).toHaveLength(WEEKS_OF_HISTORY * DEMO.daysPerWeek - 2);
   });
 
-  it("keeps personal records rare: 8 to 13 across the whole block", () => {
+  it("keeps personal records rare: 8 to 18 across the whole block", () => {
     const records = Array.from(demo.series.values()).flat().filter((p) => p.record).length;
     expect(records).toBeGreaterThanOrEqual(8);
-    // 13 since the upper days took a core exercise for their last accessory (plan design rule B), which reshuffled the simulated history.
-    expect(records).toBeLessThanOrEqual(13);
+    // 13 since the upper days took a core exercise for their last accessory (plan design rule B); 18 since days are trimmed to
+    // their length (lib/plan/fit: Upper A's core exercise does 2 sets, not 3), which reshuffled the simulated history.
+    expect(records).toBeLessThanOrEqual(18);
   });
 
   it("never logs the same session volume twice in a row for a lift", () => {

@@ -9,6 +9,7 @@ import { GOAL_PICKS, applyPick, isPicked, type GoalPick } from "@/lib/plan/goal-
 import { DAYS_PER_WEEK, EQUIPMENT, EXPERIENCE, GOAL_TEXT_MAX, generatePlan, type Experience, type Prefs } from "@/lib/plan/generator";
 import { interpretGoal } from "@/lib/plan/goal";
 import { isCustomGoal } from "@/lib/plan/custom-goal";
+import { dayMinutes } from "@/lib/plan/fit";
 import { durationRange } from "@/lib/sessions/duration";
 import type { Equipment } from "@/lib/plan/catalog";
 import { rebuildPlan } from "@/lib/actions/athlete";
@@ -123,7 +124,8 @@ export function PlanPreview({ prefs, className, fromWords = false }: { prefs: Pr
                 <span className="tnum mr-2 text-ink-mute">Day {i + 1}</span>
                 {day.name}
               </p>
-              <p className="truncate text-xs text-ink-mute">{day.focus}</p>
+              <p className="min-w-0 flex-1 truncate text-right text-xs text-ink-mute">{day.focus}</p>
+              <span className="tnum shrink-0 text-xs text-ink-mute">~{dayMinutes(day.exercises)} min</span>
             </div>
             <ul className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2">
               {day.exercises.map((e) => (

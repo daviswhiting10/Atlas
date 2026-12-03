@@ -33,6 +33,7 @@
 - **Importer post-process:** if an imported workout has no core exercise, the preview flags it ("No core work on Day 2") and suggests one from the catalog that fits the equipment. It is added only when the coach or athlete accepts it; an imported plan is never rewritten silently.
 - **Q2 (decided): no.** Conditioning and cardio-only days don't need a core exercise; the rule covers strength workouts only.
 - **Q3 (decided): yes.** A loaded carry (farmer's, suitcase) counts as the workout's core exercise on its own.
+- **Session length (2026-12-03):** a generated day never runs past the length chosen (`lib/plan/fit.ts`). The core exercise is the last accessory trimmed, after the main lifts are down to 2 sets; only a 30-minute strength day (two main lifts with 3-minute rests) has no room for it.
 
 ## Next-session progression (from the post-workout feedback)
 The suggestion for an exercise's next session (`lib/plan/overload.ts`, `nextTarget`):

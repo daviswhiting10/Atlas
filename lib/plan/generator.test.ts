@@ -32,7 +32,8 @@ describe("generatePlan", () => {
       const plan = generatePlan(prefs);
       expect(plan.days).toHaveLength(prefs.daysPerWeek);
       for (const day of plan.days) {
-        expect(day.exercises.length).toBeGreaterThanOrEqual(3);
+        // A 30-minute strength day is its two main lifts (lib/plan/fit); every other day keeps at least three exercises.
+        expect(day.exercises.length).toBeGreaterThanOrEqual(prefs.goal === "strength" && prefs.minutes === 30 ? 2 : 3);
         expect(new Set(day.exercises.map((e) => e.slug)).size).toBe(day.exercises.length);
         for (const e of day.exercises) {
           expect(e.sets).toBeGreaterThanOrEqual(2);
