@@ -13,6 +13,17 @@ export type PrescribedSet = {
   notes?: string | null;
 };
 
+/**
+ * How long a session takes, in minutes rounded to 5 (at least 10): the one estimate the plan preview on /start, the Plan
+ * tab and Today all show. Each set is its work (40 s for a rep set; its time for a timed one, a run's 50 minutes or a
+ * plank's 60 seconds, at the top of its range) plus its rest (60 s when none is written); each exercise adds a minute to
+ * set up, and the session 5 minutes to warm up.
+ */
+export function sessionMinutes(exercises: Array<Array<Pick<PrescribedSet, "unit" | "repMin" | "repMax" | "restSeconds">>>): number {
+  const seconds = exercises.reduce((sum, sets) => sum + 60 + sets.reduce((t, s) => t + (s.unit === "secs" ? (s.repMax ?? s.repMin ?? 0) : 40) + (s.restSeconds ?? 60), 0), 5 * 60);
+  return Math.max(10, Math.round(seconds / 300) * 5);
+}
+
 /** The rep range a rep-based prescription was set at (its first set), or null when it isn't one. */
 export function prescribedRange(raw: unknown): { repMin: number; repMax: number } | null {
   const first = Array.isArray(raw) ? (raw[0] as PrescribedSet | undefined) : undefined;

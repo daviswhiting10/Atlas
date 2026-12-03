@@ -45,6 +45,18 @@ describe("which exercises are cardio machines", () => {
     expect(cardioInfo({ mode: "STRENGTH", unit: "reps", name: "Assault Bike" })).toBeNull();
     expect(cardioInfo({ mode: "STRENGTH", unit: "reps", name: "Barbell Bench Press" })).toBeNull();
   });
+  it("a timed run, walk or ride with no mode (the AI outline's and the sheet importer's rows) gets time and distance, no level", () => {
+    expect(cardioInfo({ mode: "STRENGTH", unit: "secs", name: "Long Run" })).toEqual({ activity: "RUN", machine: false, levelLabel: null });
+    expect(cardioInfo({ mode: "STRENGTH", unit: "secs", name: "Easy Run" })).toEqual({ activity: "RUN", machine: false, levelLabel: null });
+    expect(cardioInfo({ mode: null, unit: "secs", name: "Tempo Run" })?.activity).toBe("RUN");
+    expect(cardioInfo({ mode: "STRENGTH", unit: "secs", name: "Brisk Walk" })?.activity).toBe("WALK");
+    expect(cardioInfo({ mode: "STRENGTH", unit: "secs", name: "Hike" })?.activity).toBe("WALK");
+    expect(cardioInfo({ mode: "STRENGTH", unit: "secs", name: "Intervals" })?.activity).toBe("OTHER");
+    // Not cardio: a carry, a lunge, a crawl, a wall walk, a band walk, a sled; and a run counted in reps stays the plan's business.
+    for (const n of ["Farmer's Walk", "Farmers Walk", "Suitcase Walk", "Walking Lunge", "Bear Crawl", "Wall Walk", "Monster Walk", "Lateral Band Walk", "Sled Sprint", "Plank Walkouts"])
+      expect(cardioInfo({ mode: "STRENGTH", unit: "secs", name: n }), n).toBeNull();
+    expect(cardioInfo({ mode: "STRENGTH", unit: "reps", name: "Easy Run" })).toBeNull();
+  });
   it("distance starts in metres on a rower or ski erg (by name), miles elsewhere", () => {
     for (const n of ["Rower", "Rowing Machine", "Concept 2 Rower", "Row Erg", "Ski Erg", "SkiErg"]) expect(defaultDistanceUnit(n), n).toBe("m");
     for (const n of ["Treadmill", "Assault Bike", "Easy Run", "Stair Climber"]) expect(defaultDistanceUnit(n), n).toBe("mi");

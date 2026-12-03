@@ -6,7 +6,7 @@
  * Scope is passed in explicitly; this module knows nothing about sessions.
  */
 
-import { prescriptionLabels, type PrescribedSet } from "./prescription";
+import { prescriptionLabels, sessionMinutes, type PrescribedSet } from "./prescription";
 import { planSchedule } from "./schedule";
 import { readWeekNotes, type WeekNote } from "./week-notes";
 import { prisma } from "@/lib/db/client";
@@ -73,7 +73,7 @@ export type WorkoutSummary = {
     note?: string | null;
     /** What the movement looks like, when the library has it. */
     picture: Picture | null;
-    /** Strength, cardio or mobility (from the exercise's muscles): what the Plan week grid's icon says. */
+    /** Strength, cardio or mobility (lib/plan/workout-kind): what the Plan week grid's icon says. */
     kind?: ExerciseKind;
     /** Warm-up, block or cool-down, as stored (read with lib/workouts/structure). */
     section: string | null;
@@ -116,14 +116,6 @@ export function repLabel(sets: RawSet[]): string {
   // A time reads as minutes and seconds: "15 min", "45 sec", "1:30 min".
   const lo = s.repMin ?? 0;
   return durationRange(lo, s.repMax ?? lo);
-}
-
-function estimate(exercises: Array<{ prescribedSets: unknown }>): number {
-  const seconds = exercises.reduce((sum, e) => {
-    const sets = (e.prescribedSets as RawSet[]) ?? [];
-    return sum + sets.reduce((t, s) => t + 40 + (s.restSeconds ?? 60), 60);
-  }, 300);
-  return Math.max(10, Math.round(seconds / 300) * 5);
 }
 
 /** The generator preferences stored with a program, if it was generated. */
@@ -174,7 +166,7 @@ export async function loadPlanOverview({
           notes: true,
           exercises: {
             orderBy: { order: "asc" },
-            select: { id: true, exerciseId: true, prescribedSets: true, notes: true, section: true, exercise: { select: { name: true, slug: true, gifUrl: true, primaryMuscles: true } } },
+            select: { id: true, exerciseId: true, prescribedSets: true, notes: true, section: true, mode: true, activity: true, exercise: { select: { name: true, slug: true, gifUrl: true, primaryMuscles: true } } },
           },
         },
       },
@@ -208,14 +200,14 @@ export async function loadPlanOverview({
     note: w.notes,
     history: [],
     deload: isDeload(w.scheduledDate),
-    estMinutes: estimate(w.exercises),
+    estMinutes: sessionMinutes(w.exercises.map((e) => (e.prescribedSets as RawSet[]) ?? [])),
     exercises: w.exercises.map((e) => {
       const sets = (e.prescribedSets as RawSet[]) ?? [];
       return {
         aweId: e.id,
         exerciseId: e.exerciseId,
         slug: e.exercise.slug,
-        kind: exerciseKind(e.exercise.primaryMuscles),
+        kind: exerciseKind(e.exercise.primaryMuscles, { mode: e.mode, activity: e.activity, unit: sets[0]?.unit === "secs" ? "secs" : "reps", name: e.exercise.name }),
         name: displayName(e.exercise.slug, e.exercise.name),
         sets: sets.length,
         reps: repLabel(sets),

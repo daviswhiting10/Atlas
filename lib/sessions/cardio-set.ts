@@ -21,18 +21,34 @@ export function isCardioMachine(name: string): boolean {
   return MACHINE.test(name) && !NOT_MACHINE.test(name);
 }
 
+/** Cardio away from a machine, by name: a run, a jog, a walk, a hike, a swim, a ride, intervals. */
+const OUTDOOR_RUN = /\b(runs?|running|jog|jogging|sprints?|strides|fartlek)\b/i;
+const OUTDOOR_WALK = /\b(walks?|walking|hikes?|hiking|ruck|rucking)\b/i;
+const OUTDOOR_OTHER = /\b(swim|swimming|ride|cycling|intervals?|cardio|zone ?2)\b/i;
+/** Named like cardio but strength or mobility work: a carry, a lunge, a crawl, a wall walk, a band walk, a sled. */
+const NOT_OUTDOOR = /\b(farmer'?s?|suitcase|waiter'?s?|carry|carries|lunges?|crawl|wall|monster|duck|lateral|band|sled|plank|hold|hang|walk-?outs?|inchworm)\b/i;
+
+/** The activity a name says (an outdoor run, walk or other cardio), or null when it is not named like outdoor cardio. */
+export function outdoorActivity(name: string): "RUN" | "WALK" | "OTHER" | null {
+  if (NOT_OUTDOOR.test(name)) return null;
+  return OUTDOOR_RUN.test(name) ? "RUN" : OUTDOOR_WALK.test(name) ? "WALK" : OUTDOOR_OTHER.test(name) ? "OTHER" : null;
+}
+
 /**
- * Whether a plan exercise gets the cardio fields, and which. The plan saying it is cardio (mode CARDIO) is authoritative;
- * otherwise a timed exercise (unit "secs") named like a machine is cardio too. A timed plank, carry or hang is not.
+ * Whether a plan exercise is cardio, and which fields it gets: the one rule the logger and the Plan's day icon both use.
+ * The plan saying it is cardio (mode CARDIO) is authoritative; otherwise a timed exercise (unit "secs") named like a
+ * machine or like outdoor cardio ("Easy Run", "Long Run", "Brisk Walk": the AI outline and the sheet importer write these
+ * without a mode) is cardio too. A timed plank, carry, hang or farmer's walk is not.
  *   - a machine: time, distance and a level ("Incline" on a treadmill, "Level" on everything else)
  *   - cardio that is not a machine (an outdoor run or walk): time and distance, no level
  *   - anything else: null (the weight and reps row, as before)
  */
 export function cardioInfo(o: { mode?: string | null; activity?: "RUN" | "WALK" | "OTHER" | null; unit: "reps" | "secs"; name: string }): CardioInfo | null {
   const machine = isCardioMachine(o.name);
-  if (o.mode !== "CARDIO" && !(o.unit === "secs" && machine)) return null;
+  const outdoor = machine ? null : outdoorActivity(o.name);
+  if (o.mode !== "CARDIO" && !(o.unit === "secs" && (machine || outdoor))) return null;
   const levelLabel: LevelLabel | null = machine ? (TREADMILL.test(o.name) ? "Incline" : "Level") : null;
-  return { activity: o.mode === "CARDIO" ? (o.activity ?? "OTHER") : null, machine, levelLabel };
+  return { activity: o.mode === "CARDIO" ? (o.activity ?? "OTHER") : outdoor, machine, levelLabel };
 }
 
 /** A cardio exercise keeps no weight: no weight field, and the weight guard never asks. Anything else as it was. */

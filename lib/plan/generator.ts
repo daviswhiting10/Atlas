@@ -18,6 +18,7 @@
 import { CATALOG_BY_SLUG, SLOTS, type CatalogExercise, type Equipment, type Slot } from "./catalog";
 import { AREAS, CONDITIONS, interpretGoal, type Area, type Condition } from "./goal";
 import { isCorePattern } from "./rules";
+import { sessionMinutes } from "./prescription";
 
 export type { Area, Condition } from "./goal";
 
@@ -446,13 +447,8 @@ function unifySchemes(days: SlottedDay[], prefs: ResolvedPrefs): SlottedDay[] {
   }));
 }
 
-function estimateMinutes(day: PlannedDay): number {
-  const seconds = day.exercises.reduce((sum, e) => {
-    const work = e.unit === "secs" ? e.repMax : 40;
-    return sum + e.sets * (work + e.restSeconds) + 60; // +60s setup per exercise
-  }, 5 * 60); // warm-up
-  return Math.round(seconds / 60 / 5) * 5;
-}
+/** The day's length by the same estimate the Plan tab and Today show (lib/plan/prescription). */
+const estimateMinutes = (day: PlannedDay): number => sessionMinutes(day.exercises.map(toPrescribedSets));
 
 const BLOCKS: Record<Goal, Array<Omit<PlanBlock, "phase">>> = {
   muscle: [

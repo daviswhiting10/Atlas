@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { clock, prescribedRange, prescriptionLabels, setPlan } from "./prescription";
+import { clock, prescribedRange, prescriptionLabels, sessionMinutes, setPlan } from "./prescription";
+import { generatePlan, toPrescribedSets, weekVariant, type Prefs } from "./generator";
 
 describe("prescriptionLabels", () => {
   it("shows one weight, or the range across the sets", () => {
@@ -49,5 +50,33 @@ describe("prescribedRange", () => {
     expect(prescribedRange([{ repMin: 30, repMax: 60, unit: "secs" }])).toBeNull();
     expect(prescribedRange([])).toBeNull();
     expect(prescribedRange(null)).toBeNull();
+  });
+});
+
+describe("sessionMinutes: one estimate for the /start preview, the Plan tab and Today", () => {
+  const sets = (n: number, s: { unit?: "reps" | "secs"; repMin?: number; repMax?: number; restSeconds?: number | null }) => Array.from({ length: n }, () => s);
+  it("a timed run counts its time: a 50-minute long run is ~55 min (5 warm-up + 1 set-up + 50 + 1 rest), not ~10", () => {
+    // 300 + 60 + 3000 + 60 = 3420 s = 57 min -> 55.
+    expect(sessionMinutes([sets(1, { unit: "secs", repMin: 3000, repMax: 3000, restSeconds: null })])).toBe(55);
+    // A 20-minute tempo run: 300 + 60 + 1200 + 60 = 1620 s = 27 min -> 25.
+    expect(sessionMinutes([sets(1, { unit: "secs", repMin: 1200, repMax: 1200 })])).toBe(25);
+  });
+  it("a lift day: 40 s of work and the written rest per set, a minute per exercise, 5 to warm up", () => {
+    // "Get stronger", intermediate, gym, 4 days, 60 min: Upper A is four main lifts at 4 x (40 + 180 s) and two at
+    // 3 x (40 + 90 s): 3520 + 780 + 6 x 60 + 300 = 4960 s = 83 min -> 85. The work is really that long: the generator
+    // sizes a 60-minute day by its count of exercises (six), not by its sets and rests.
+    const main = sets(4, { unit: "reps", repMin: 3, repMax: 6, restSeconds: 180 });
+    const acc = sets(3, { unit: "reps", repMin: 8, repMax: 12, restSeconds: 90 });
+    expect(sessionMinutes([main, main, main, main, acc, acc])).toBe(85);
+    // Nothing written for rest: a minute. 5 x (40 + 60) + 60 + 300 = 860 s = 14 min -> 15.
+    expect(sessionMinutes([sets(5, { repMin: 8, repMax: 10 })])).toBe(15);
+    // A plank counts its time at the top of its range: 3 x (45 + 45) + 60 + 300 = 630 s -> 10.
+    expect(sessionMinutes([sets(3, { unit: "secs", repMin: 30, repMax: 45, restSeconds: 45 })])).toBe(10);
+  });
+  it("the preview on /start and the saved plan's days agree, every day of every week", () => {
+    const prefs = { goal: "strength", experience: "advanced", equipment: "gym", daysPerWeek: 4, minutes: 60, conditions: [] } as unknown as Prefs;
+    const plan = generatePlan(prefs);
+    const week1 = weekVariant(plan, 1).map((d) => sessionMinutes(d.exercises.map(toPrescribedSets)));
+    expect(plan.estMinutes).toBe(Math.round(week1.reduce((a, b) => a + b, 0) / week1.length / 5) * 5);
   });
 });
