@@ -6,7 +6,7 @@
  * Scope is passed in explicitly; this module knows nothing about sessions.
  */
 
-import { prescriptionLabels, type PrescribedSet } from "./prescription";
+import { prescriptionLabels, sessionMinutes, type PrescribedSet } from "./prescription";
 import { planSchedule } from "./schedule";
 import { readWeekNotes, type WeekNote } from "./week-notes";
 import { prisma } from "@/lib/db/client";
@@ -118,14 +118,6 @@ export function repLabel(sets: RawSet[]): string {
   return durationRange(lo, s.repMax ?? lo);
 }
 
-function estimate(exercises: Array<{ prescribedSets: unknown }>): number {
-  const seconds = exercises.reduce((sum, e) => {
-    const sets = (e.prescribedSets as RawSet[]) ?? [];
-    return sum + sets.reduce((t, s) => t + 40 + (s.restSeconds ?? 60), 60);
-  }, 300);
-  return Math.max(10, Math.round(seconds / 300) * 5);
-}
-
 /** The generator preferences stored with a program, if it was generated. */
 export function storedPrefs(goalTags: unknown): Prefs | null {
   const raw = (goalTags as { prefs?: unknown } | null)?.prefs;
@@ -208,7 +200,7 @@ export async function loadPlanOverview({
     note: w.notes,
     history: [],
     deload: isDeload(w.scheduledDate),
-    estMinutes: estimate(w.exercises),
+    estMinutes: sessionMinutes(w.exercises.map((e) => (e.prescribedSets as RawSet[]) ?? [])),
     exercises: w.exercises.map((e) => {
       const sets = (e.prescribedSets as RawSet[]) ?? [];
       return {
