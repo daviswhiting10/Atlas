@@ -70,6 +70,21 @@ const STEPS = [
 type Result = { step: string; ok: boolean; ms: number; note: string; shot?: string };
 const results: Result[] = [];
 
+/**
+ * Why something failed, never an empty string. The Neon driver rejects a dropped or stalled connection with a bare
+ * ErrorEvent whose message is "", which once left a failed step with no note at all.
+ */
+function reason(e: unknown): string {
+  const msg = e && typeof e === "object" && "message" in e ? String((e as { message?: unknown }).message ?? "") : String(e ?? "");
+  if (msg.trim()) return msg;
+  const name = (e as object | null)?.constructor?.name ?? typeof e;
+  return /Event$/.test(name) ? `${name} with no message (a WebSocket failed)` : `${name} with no message`;
+}
+
+/** The loop's own database checks: each one is bounded, and a failure says it was the loop that couldn't read, not the app. */
+const DB_QUERY_MS = 20_000;
+const slowQueries: string[] = [];
+
 // ── A phone: headless Chrome at 390x844 with touch, driven over the DevTools protocol ───────────────────────────────
 type Phone = Awaited<ReturnType<typeof openPhone>>;
 async function openPhone(label: string) {
@@ -184,7 +199,28 @@ async function main() {
   if (!up) throw new Error(`Nothing answers at ${BASE}. Start a production build there first (see the top of this file).`);
   mkdirSync(OUT, { recursive: true });
 
-  const { prisma } = await import("@/lib/db/client");
+  const { prisma: db } = await import("@/lib/db/client");
+  const prisma = db.$extends({
+    query: {
+      async $allOperations({ model, operation, args, query }) {
+        const t0 = Date.now();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          return await Promise.race([
+            query(args),
+            new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`no answer in ${DB_QUERY_MS / 1000} s`)), DB_QUERY_MS))),
+          ]);
+        } catch (e) {
+          const where = DB.which === "local" ? "the local Postgres" : "dev-sessions";
+          throw new Error(`the loop's own check ${model}.${operation} could not read ${where} (${Math.round((Date.now() - t0) / 1000)} s: ${reason(e)}), so this step was not judged; it says nothing about the app`);
+        } finally {
+          clearTimeout(timer);
+          const ms = Date.now() - t0;
+          if (ms > 5000) slowQueries.push(`${model}.${operation} ${Math.round(ms / 1000)} s`);
+        }
+      },
+    },
+  });
   const { hashPassword } = await import("@/lib/password");
   const { GUEST_EMAIL_DOMAIN } = await import("@/lib/auth/route-policy");
   const { upsertProgram, assignProgram } = await import("@/lib/db/programs");
@@ -213,7 +249,7 @@ async function main() {
       note = (await fn()) ?? "";
     } catch (e) {
       ok = false;
-      note = String((e as Error).message ?? e).replace(/postgres(ql)?:\/\/\S+/gi, "[url]").slice(0, 300);
+      note = reason(e).replace(/postgres(ql)?:\/\/\S+/gi, "[url]").slice(0, 300);
     }
     let file: string | undefined;
     if (shot) file = await shot().catch(() => undefined);
@@ -450,9 +486,19 @@ async function main() {
       await client.send("Page.bringToFront");
       await client.ev(`window.dispatchEvent(new Event('online'));document.dispatchEvent(new Event('visibilitychange'))`);
       const t0 = Date.now();
-      let after = whileOffline;
-      while (Date.now() - t0 < 60000 && after < 2) { await sleep(1000); after = await dbDone(clientId); }
-      if (after < 2) throw new Error(`the offline session did not save within 60 s of reconnecting (${ticked} sets ticked)`);
+      // Session 2 (Lower A) counts once it is finished and holds every set ticked offline.
+      const second = () =>
+        prisma.workoutLog.findFirst({
+          where: { clientId, assignedWorkout: { name: "Lower A" } },
+          select: { completedAt: true, _count: { select: { sets: { where: { completed: true } } } } },
+        });
+      let s2 = await second();
+      const saved = () => !!s2?.completedAt && s2._count.sets === ticked;
+      while (Date.now() - t0 < 60000 && !saved()) { await sleep(1000); s2 = await second(); }
+      if (!saved()) {
+        const phone = await client.ev<string>(`(document.body.innerText.match(/Finishes when you're back|Sets save when you're back|, done\\.|Couldn't finish[^\\n]*|Not saved[^\\n]*/) || ['the logger, no status line'])[0]`).catch((e) => `unreadable (${reason(e)})`);
+        throw new Error(`the offline session was not stored within 60 s of reconnecting: ${ticked} sets ticked offline; stored ${s2 ? `${s2._count.sets} sets, ${s2.completedAt ? "finished" : "not finished"}` : "no session"}; the phone shows "${phone}"`);
+      }
       const stored = await prisma.setLog.count({ where: { workoutLog: { clientId, completedAt: { not: null } } } });
       return `${ticked} sets ticked offline; ${whileOffline < 2 ? "not saved while offline" : "already saved while offline"}; saved ${Math.round((Date.now() - t0) / 1000)} s after reconnecting; ${stored} sets stored in all`;
     }, () => client.shot("after-reconnect"));
@@ -578,7 +624,9 @@ async function main() {
       "| # | Step | Result | ms | Note | Screenshot |",
       "|---|------|--------|----|------|------------|",
       ...results.map((r, i) => `| ${i + 1} | ${r.step} | ${r.ok ? "PASS" : "FAIL"} | ${r.ms} | ${r.note.replace(/\|/g, "/")} | ${r.shot ?? ""} |`),
+      ...(slowQueries.length ? ["", `Slow database checks by the loop itself (over 5 s): ${slowQueries.join(", ")}`] : []),
     ].join("\n");
+    if (slowQueries.length) console.log(`slow database checks by the loop itself: ${slowQueries.join(", ")}`);
     writeFileSync(join(OUT, "report.md"), md + "\n");
     console.log(`\n${failed.length === 0 ? "ALL PASSED" : failed.length + " FAILED"} · report and screenshots: ${OUT}`);
     process.exitCode = failed.length ? 1 : 0;
