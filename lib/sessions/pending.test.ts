@@ -70,3 +70,30 @@ describe("a save the server never answered (5xx) keeps the tick and is retried",
     expect(src).toContain("onOnline.current();"); // the retry resends the pending sets
   });
 });
+
+describe("the header and Finish while a save is being retried", () => {
+  it("says it is retrying (not Offline) when the phone is online, and keeps Offline for real offline", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../../components/athlete/WorkoutLogger.tsx", import.meta.url), "utf8");
+    expect(src).toContain("if (navigator.onLine) setRetrying(true);\n            else setNoSignal(true);");
+    expect(src).toContain("Couldn't reach the server. Trying again.");
+    expect(src).toContain("Offline. Sets save when you're back.");
+    expect(src).toContain("if (!retryTimer.current) setRetrying(false);"); // other sets saving don't hide a failed one
+  });
+  it("Finish sends the unsaved sets again and waits for them (bounded), then names any that did not save", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../../components/athlete/WorkoutLogger.tsx", import.meta.url), "utf8");
+    const fin = src.slice(src.indexOf("startFinish(async () => {"));
+    expect(fin.indexOf("await settleSets()")).toBeGreaterThan(fin.indexOf("await queue.current"));
+    expect(fin.indexOf("await settleSets()")).toBeLessThan(fin.indexOf("await sendFinish("));
+    expect(src).toContain("FINISH_WAIT_MS = 10_000");
+    expect(src).toContain("while (navigator.onLine && unsavedKeys().length");
+    expect(src).toContain("saved yet. Tap Finish to try again.");
+    expect(src).toContain("return navigator.onLine ? unsavedKeys() : [];"); // real offline: the finish queues as before
+  });
+  it("leaving the screen clears the retry timer", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../../components/athlete/WorkoutLogger.tsx", import.meta.url), "utf8");
+    expect(src).toContain("useEffect(() => () => void (retryTimer.current && clearTimeout(retryTimer.current)), []);");
+  });
+});
