@@ -131,7 +131,7 @@ export default async function ClientPlanPage({ params }: { params: { id: string;
               notInvited={!client.userId && !!client.email?.trim()}
             />
             {/* Regenerate (the words it was written from) and Save to My programs. */}
-            <DraftTools clientId={client.id} assignmentId={plan.id} prompt={plan.goalText ?? ""} firstName={firstName} canWrite={!isGuestEmail(session?.user?.email ?? "")} />
+            <DraftTools key={plan.id} clientId={client.id} assignmentId={plan.id} prompt={plan.goalText ?? ""} firstName={firstName} canWrite={!isGuestEmail(session?.user?.email ?? "")} />
           </aside>
         )}
       </div>

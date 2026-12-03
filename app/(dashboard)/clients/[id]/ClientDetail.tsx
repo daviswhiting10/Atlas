@@ -251,8 +251,8 @@ export function ClientDetail({ week, progress, history, report, latest, access, 
   // No plan yet and nothing logged: the page leads with Create a plan.
   const noPlanNoSessions = client.programAssignments.length === 0 && client.workoutLogs.length === 0;
   // A draft already waiting for review (a plan not yet assigned): Describe it points to it rather than quietly making a second.
-  const pausedDraft = client.programAssignments.find((a) => a.status === "PAUSED");
-  const draft = pausedDraft ? { id: pausedDraft.id, name: pausedDraft.name } : null;
+  const drafts = client.programAssignments.filter((a) => a.status === "PAUSED").map((a) => ({ id: a.id, name: a.name }));
+  const draft = drafts[0] ?? null;
   const views: Array<{ id: View; label: string }> = [
     ...(progress || week ? [{ id: "progress" as const, label: "Week" }] : []),
     { id: "sessions", label: "Sessions" },
@@ -312,7 +312,7 @@ export function ClientDetail({ week, progress, history, report, latest, access, 
 
       {/* ── The one action ──────────────────────────────────────────────── */}
       {/* A draft waiting for review: pointed to here, wherever the page is open. */}
-      {draft && <DraftNotice clientId={client.id} firstName={client.fullName.split(" ")[0]} draft={draft} />}
+      <DraftNotice clientId={client.id} firstName={client.fullName.split(" ")[0]} drafts={drafts} />
       {noPlanNoSessions ? (
         // A client with no plan and no sessions: the page leads with making a plan (drop a file, or tap to choose one);
         // logging is a quieter link under it. Once there is a plan or a session, the layout below is the usual one.

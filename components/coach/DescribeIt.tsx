@@ -57,7 +57,7 @@ export function DescribeIt({ clientId, firstName, prefill, canWrite, hasDraft }:
       {error && (
         <div role="alert" className="mt-3 text-[14px] text-destructive">
           <p>{error.message}</p>
-          {error.cap && <p className="mt-1 text-ink-mute">You can still use one of your programs or import a file.</p>}
+          {error.cap && <p className="mt-1 text-ink-mute">You can still use one of your programs.</p>}
         </div>
       )}
       <button

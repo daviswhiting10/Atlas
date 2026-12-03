@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +22,13 @@ export function DraftTools({ clientId, assignmentId, prompt, firstName, canWrite
   const [pending, start] = useTransition();
   const [saved, setSaved] = useState(false);
   const [saving, startSave] = useTransition();
+  // A different draft (after Regenerate): everything starts again for it, so Save to My programs is available for the new one.
+  useEffect(() => {
+    setOpen(false);
+    setText(prompt);
+    setError(null);
+    setSaved(false);
+  }, [assignmentId, prompt]);
 
   function again() {
     setError(null);

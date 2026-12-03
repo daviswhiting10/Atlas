@@ -39,7 +39,10 @@ describe("the client page: three ways to a plan, in order", () => {
     expect(() => read("components/coach/CoachPlanForm.tsx")).toThrow();
   });
   it("a draft that already exists is pointed to, not silently doubled", () => {
-    expect(read("components/coach/DraftNotice.tsx")).toContain("You have a draft to review");
+    const n = read("components/coach/DraftNotice.tsx");
+    expect(n).toContain("You have a draft to review");
+    expect(n).toContain("drafts to review");
+    expect(n).not.toContain("bg-dusk-button"); // not a second primary beside Log session
     expect(read("app/(dashboard)/clients/[id]/ClientDetail.tsx")).toContain("<DraftNotice");
     expect(read("app/(dashboard)/clients/[id]/ClientDetail.tsx")).toContain('a.status === "PAUSED"');
     expect(read("components/coach/DescribeIt.tsx")).toContain("Write another draft");
@@ -62,7 +65,8 @@ describe("Describe it", () => {
   });
   it("shows the server's error as written, and for the cap says the other two ways still work", () => {
     expect(d).toContain("<p>{error.message}</p>");
-    expect(d).toContain("You can still use one of your programs or import a file.");
+    expect(d).toContain("You can still use one of your programs.");
+    expect(d).not.toContain("import a file");
   });
   it("is off for a demo or guest coach", () => {
     expect(d).toContain("Not available in the demo.");
@@ -81,6 +85,8 @@ describe("the draft's page", () => {
   it("Save to My programs is one tap, then Saved and disabled (a second tap would make a copy)", () => {
     expect(t).toContain("saveDraftToLibrary({ clientId, assignmentId })");
     expect(t).toContain("disabled={saving || saved}");
+    expect(t).toContain("setSaved(false)"); // a new draft (after Regenerate) can be saved again
+    expect(read("app/(dashboard)/clients/[id]/programs/[assignmentId]/page.tsx")).toContain("<DraftTools key={plan.id}");
     expect(t).toContain("Saved");
   });
   it("sits under Assign on a draft, with the words the draft was written from", () => {
