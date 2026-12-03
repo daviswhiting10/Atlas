@@ -1,0 +1,46 @@
+# Keeps Atlas's Vercel functions from going cold. Free: a public repo's Actions minutes are free, and the two requests
+# below run the real server code but never query the database (so they never wake Neon or use its compute hours).
+#
+# - /reset-password: a public page in the same Vercel function as Today, Plan, Progress, the logger and the dashboard
+#   (inspect shows one 5 MB function for all of the signed-in pages), and the middleware function in front of every page.
+# - /api/auth/csrf: the sign-in route's function (shared with the coach API routes); it skips the middleware by design.
+#
+# GitHub's smallest schedule is 5 minutes, and a scheduled run can be late or skipped when GitHub is busy. A public repo's
+# schedules are disabled after 60 days with no repository activity (push, or re-enable it under the Actions tab).
+# Cron is UTC. 10:00-03:59 UTC is 6:00-23:59 US Eastern in summer and 5:00-22:59 in winter; the step below then keeps
+# only 6:00-22:59 Eastern, whichever it is. Change WAKE_FROM / WAKE_TO to change the hours.
+name: keep-warm
+
+on:
+  schedule:
+    - cron: "2-57/5 10-23,0-3 * * *"
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: keep-warm
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      SITE: https://atlas-red-eight.vercel.app
+      WAKE_FROM: "6"
+      WAKE_TO: "23"
+    steps:
+      - name: Ping
+        run: |
+          hour=$(TZ=America/New_York date +%-H)
+          if [ "$hour" -lt "$WAKE_FROM" ] || [ "$hour" -ge "$WAKE_TO" ]; then
+            echo "Eastern hour $hour is outside $WAKE_FROM-$WAKE_TO: nothing to do."
+            exit 0
+          fi
+          # One short GET each, in turn. A slow or failed ping is logged, never a failed job.
+          for path in /reset-password /api/auth/csrf; do
+            curl -sS -o /dev/null --max-time 15 -A "atlas-keep-warm" \
+              -w "$path %{http_code} %{time_total}s\n" "$SITE$path" || echo "$path did not answer"
+          done
+          exit 0
