@@ -37,7 +37,7 @@ import { bulkIndices, exerciseBulk, missingWeight, queueBulk, workoutBulk, type 
 import { CheckAllButton, CheckAllSheet } from "@/components/logger/check-all";
 import { DurationStepper } from "@/components/athlete/DurationStepper";
 import { durationRange, formatClock } from "@/lib/sessions/duration";
-import { addPending, clearDrafts, clearPending, clearPendingNote, growTo, isNetworkError, pendingKey, pendingNotes, readPending, setPendingNote, tickDiffers } from "@/lib/sessions/pending";
+import { addPending, clearDrafts, clearPending, clearPendingNote, growTo, isNetworkError, NoAnswer, pendingKey, pendingNotes, readPending, setPendingNote, tickDiffers } from "@/lib/sessions/pending";
 import { CardioSetRow, ExerciseNote, LastTimeLine } from "@/components/athlete/CardioFields";
 import { defaultDistanceUnit, type DistUnit } from "@/lib/athlete/cardio-fields";
 import { noteSetFor } from "@/lib/sessions/cardio-set";
@@ -74,6 +74,8 @@ type SetMap = Record<string, LoggerSet[]>;
 
 /** A set's tick is ignored this long after the cards fold, open or move under the finger. */
 const SETTLE_MS = 400;
+/** A save the server didn't answer (a 5xx) is sent again after this long. */
+const RETRY_MS = 4000;
 
 /** Heaviest load the logger accepts. Above any real lift, low enough to catch a typo like 1450 for 145. */
 const MAX_WEIGHT_LB = 1000;
@@ -471,6 +473,8 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
   /** What the server has for each exercise's note. */
   const noteSent = useRef<Record<string, string>>(Object.fromEntries(data.exercises.map((e) => [e.aweId, e.myNote ?? ""])));
   const sentNote = (aweId: string) => noteSent.current[aweId] ?? exercisesRef.current.find((e) => e.aweId === aweId)?.myNote ?? "";
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (retryTimer.current && clearTimeout(retryTimer.current)), []);
   const persist = useCallback(
     (aweId: string, setNumber: number) => {
       const key = `${aweId}:${setNumber}`;
@@ -498,8 +502,10 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
             ...(cardio && { distanceM: s.distanceM ?? null, level: s.level ?? null }),
             ...(note !== undefined && { note }),
           });
-          // A failed answer can come back as nothing rather than an error: that's a refusal too.
-          if (!res?.setLogId) throw new Error("The set wasn't saved");
+          // A 5xx or a timeout comes back as nothing at all: temporary, the tick stays and is sent again.
+          if (!res) throw new NoAnswer();
+          // An answer without the saved set is a refusal.
+          if (!res.setLogId) throw new Error("The set wasn't saved");
           replay.current.delete(key);
           // The session's stored start (the first save creates it): the clock runs from here.
           if (res.startedAt && res.startedAt !== startedAtRef.current) setStartedAt(res.startedAt);
@@ -538,6 +544,13 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
             replay.current.add(key);
             setNoSignal(true);
             if (!stuckTimers.current.has(key)) stuckTimers.current.set(key, setTimeout(() => markUnsaved(key, true), STUCK_MS));
+            // The connection may be fine (a 5xx): no "online" event will come, so try again in a few seconds.
+            if (navigator.onLine && !retryTimer.current) {
+              retryTimer.current = setTimeout(() => {
+                retryTimer.current = null;
+                onOnline.current();
+              }, RETRY_MS);
+            }
             return;
           }
           if (left > 0) return;

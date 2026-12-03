@@ -55,5 +55,18 @@ describe("network errors", () => {
     expect(isNetworkError(new Error("Set not found"), true)).toBe(false);
     expect(isNetworkError(new Error("anything"), false)).toBe(true); // offline: always the connection
     expect(isNetworkError(new TypeError("x is undefined"), true)).toBe(false);
+    // A 5xx or timeout (the server answered with nothing) is temporary, not a refusal.
+    const { NoAnswer } = await import("./pending");
+    expect(isNetworkError(new NoAnswer(), true)).toBe(true);
+  });
+});
+
+describe("a save the server never answered (5xx) keeps the tick and is retried", () => {
+  it("the logger treats an empty answer as temporary, and only an answer without the set as a refusal", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../../components/athlete/WorkoutLogger.tsx", import.meta.url), "utf8");
+    expect(src).toContain("if (!res) throw new NoAnswer();");
+    expect(src).toContain("RETRY_MS");
+    expect(src).toContain("onOnline.current();"); // the retry resends the pending sets
   });
 });

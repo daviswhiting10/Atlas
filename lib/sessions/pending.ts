@@ -127,12 +127,23 @@ export function readPending(storage: Storage | null | undefined, workoutId: stri
 }
 
 /**
+ * The server answered with nothing usable: a 5xx (a database blip, a restart) or a timeout, where a refusal would have
+ * come back as an error. Temporary: the tick stays, and the save is sent again.
+ */
+export class NoAnswer extends Error {
+  constructor() {
+    super("No answer from the server");
+  }
+}
+
+/**
  * A save that failed for want of a connection (offline, or the request never got an answer),
  * as opposed to the server refusing it. The first keeps the tick and retries when the
  * connection is back; only the second rolls the set back.
  */
 export function isNetworkError(e: unknown, online: boolean | undefined = typeof navigator === "undefined" ? undefined : navigator.onLine): boolean {
   if (online === false) return true;
+  if (e instanceof NoAnswer) return true;
   return e instanceof TypeError && /fetch|network|load failed|internet/i.test(e.message);
 }
 
