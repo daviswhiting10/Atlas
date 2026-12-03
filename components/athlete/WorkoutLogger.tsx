@@ -76,6 +76,9 @@ type SetMap = Record<string, LoggerSet[]>;
 const SETTLE_MS = 400;
 /** A save the server didn't answer (a 5xx) is sent again after this long. */
 const RETRY_MS = 4000;
+/** Finish waits this long for sets still being sent again, then says which haven't saved. */
+const FINISH_WAIT_MS = 10_000;
+const FINISH_POLL_MS = 1500;
 
 /** Heaviest load the logger accepts. Above any real lift, low enough to catch a typo like 1450 for 145. */
 const MAX_WEIGHT_LB = 1000;
@@ -457,6 +460,8 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
   const serverDone = useRef(new Map<string, boolean>());
   // No connection: said in the header, not in a toast (a toast sits over the title and the ⋯).
   const [noSignal, setNoSignal] = useState(false);
+  /** The phone is online but the server hasn't answered a save: sets are being sent again. */
+  const [retrying, setRetrying] = useState(false);
   const [finishQueued, setFinishQueued] = useState(() => false);
   const pending = useRef(new Map<string, number>());
   // Sets whose save is being sent again after a dropped connection (or a reload): they say what the server had, so a
@@ -524,6 +529,8 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
           }
           serverDone.current.set(key, s.done);
           clearStuck(key);
+          // Other sets saving don't clear it: a failed one is still waiting for its retry.
+          if (!retryTimer.current) setRetrying(false);
           if (note !== undefined) {
             noteSent.current[aweId] = note;
             if (!leaving) clearPendingNote(store(), data.id, aweId, note);
@@ -542,7 +549,9 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
           // from the server puts the set back.
           if (isNetworkError(e)) {
             replay.current.add(key);
-            setNoSignal(true);
+            // Online: the server didn't answer, so say it is retrying. Offline: the real offline wording.
+            if (navigator.onLine) setRetrying(true);
+            else setNoSignal(true);
             if (!stuckTimers.current.has(key)) stuckTimers.current.set(key, setTimeout(() => markUnsaved(key, true), STUCK_MS));
             // The connection may be fine (a 5xx): no "online" event will come, so try again in a few seconds.
             if (navigator.onLine && !retryTimer.current) {
@@ -933,6 +942,34 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
     apply({ ...setsRef.current, [ex.aweId]: growTo(list, list.length + 1, { reps: ex.repMin, implements: ex.implements }) });
   }
 
+  /** Sets still unsaved on the phone (not typed-but-unticked cardio values), as `aweId:setNumber`. */
+  const unsavedKeys = () =>
+    Object.entries(readPending(store(), data.id))
+      .filter(([, t]) => !t.draft)
+      .map(([k]) => k);
+  async function settleSets(): Promise<string[]> {
+    const until = Date.now() + FINISH_WAIT_MS;
+    while (navigator.onLine && unsavedKeys().length && Date.now() < until) {
+      if (retryTimer.current) {
+        clearTimeout(retryTimer.current);
+        retryTimer.current = null;
+      }
+      resendPending();
+      await queue.current;
+      if (!unsavedKeys().length) break;
+      await new Promise((r) => setTimeout(r, FINISH_POLL_MS));
+    }
+    return navigator.onLine ? unsavedKeys() : [];
+  }
+  function stuckMessage(keys: string[]) {
+    const names = keys.map((k) => {
+      const [aweId, n] = k.split(":");
+      return `${data.exercises.find((e) => e.aweId === aweId)?.name ?? "A set"} set ${n}`;
+    });
+    const shown = names.slice(0, 3).join(", ") + (names.length > 3 ? ` and ${names.length - 3} more` : "");
+    return `${shown} ${names.length === 1 ? "hasn't" : "haven't"} saved yet. Tap Finish to try again.`;
+  }
+
   function finish() {
     const loggedNow = () => data.exercises.some((e) => (setsRef.current[e.aweId] ?? e.sets).some((x) => x.done));
     // The finished screen shows at once, from what is on the phone; the saves and the finish go on behind it. If the
@@ -950,6 +987,14 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
       try {
         // The last ticks may still be saving: wait for them, and finish only if they all stuck.
         await queue.current;
+        // Sets whose save failed have left the queue and wait to be sent again: send them now and wait (a few seconds at most).
+        // Any still unsaved stops the finish, and the message says which. Real offline skips this: the finish queues.
+        const stuck = await settleSets();
+        if (stuck.length) {
+          setSummary(null);
+          toast.error(stuckMessage(stuck));
+          return;
+        }
         // Everything logged, or finished early with at least one set logged.
         if (!loggedNow()) return void setSummary(null);
         const res = await sendFinish({
@@ -1202,9 +1247,13 @@ export function WorkoutLogger({ data, actions = REAL_ACTIONS, base = "" }: { dat
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-ink/10">
           <div className="h-full rounded-full bg-signal transition-[width] duration-500 ease-out" style={{ width: `${totalCount ? (doneCount / totalCount) * 100 : 0}%` }} />
         </div>
-        {noSignal && (
+        {(noSignal || retrying) && (
           <p role="status" className="mt-2 text-[12px] leading-tight text-ink-mute">
-            {finishQueued ? "Offline. Finishes when you're back." : "Offline. Sets save when you're back."}
+            {noSignal
+              ? finishQueued
+                ? "Offline. Finishes when you're back."
+                : "Offline. Sets save when you're back."
+              : "Couldn't reach the server. Trying again."}
           </p>
         )}
       </div>
